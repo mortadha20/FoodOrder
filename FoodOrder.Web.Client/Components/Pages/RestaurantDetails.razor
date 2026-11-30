@@ -1,0 +1,113 @@
+@page "/restaurant/{Id:int}"
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Components
+@inject IApiClient Api
+
+<PageTitle>@(restaurant?.Nom ?? "Restaurant") — FoodOrder</PageTitle>
+
+@if (chargement)
+{
+    <section class="section container"><div class="text-muted">Chargement du restaurant…</div></section>
+}
+else if (restaurant is null)
+{
+    <section class="section container"><div class="empty-state"><h2>Restaurant introuvable</h2><a class="btn btn-brand" href="restaurants">Retour aux restaurants</a></div></section>
+}
+else
+{
+    <header class="restaurant-hero" style="background-image: linear-gradient(90deg, rgba(12,18,20,.88), rgba(12,18,20,.35)), url('@(string.IsNullOrWhiteSpace(restaurant.ImageUrl) ? ImageFallback : restaurant.ImageUrl)')">
+        <div class="container py-5">
+            <a class="btn btn-sm btn-outline-light mb-3" href="restaurants">← Tous les restaurants</a>
+            <span class="eyebrow">@restaurant.Ville · depuis @restaurant.DateCreation.ToString("dd/MM/yyyy")</span>
+            <h1>@restaurant.Nom</h1>
+            <p class="lead">@restaurant.Description</p>
+            <div class="d-flex flex-wrap gap-4 mt-3 small">
+                <span>Responsable : <strong>@restaurant.ManagerNom</strong></span>
+                <span>Téléphone : <strong>@(string.IsNullOrWhiteSpace(restaurant.Telephone) ? "Non renseigné" : restaurant.Telephone)</strong></span>
+                <span><strong>@restaurant.NombreProduits</strong> spécialités</span>
+            </div>
+        </div>
+    </header>
+
+    <section class="section container">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">La carte</span>
+                <h2>Nos spécialités</h2>
+            </div>
+            <select class="form-select w-auto" @bind="categorieId" @bind:after="ChargerProduitsAsync">
+                <option value="">Toutes les catégories</option>
+                @foreach (var categorie in categories)
+                {
+                    <option value="@categorie.Id">@categorie.Libelle</option>
+                }
+            </select>
+        </div>
+        @if (chargementProduits)
+        {
+            <div class="text-muted">Chargement du menu…</div>
+        }
+        else if (produits.Count == 0)
+        {
+            <div class="empty-state"><h2>Aucun plat dans cette catégorie</h2><p>Choisissez une autre catégorie.</p></div>
+        }
+        else
+        {
+            <ProductGrid Produits="produits" />
+        }
+    </section>
+}
+
+@code {
+    private const string ImageFallback = "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1000";
+    private bool chargement = true;
+    private bool chargementProduits = true;
+    private RestaurantDto? restaurant;
+    private IReadOnlyList<ProduitDto> produits = [];
+    private IReadOnlyList<CategorieDto> categories = [];
+    private string categorieId = string.Empty;
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var restaurantTask = Api.GetRestaurantAsync(Id);
+            var categoriesTask = Api.GetCategoriesAsync();
+            await Task.WhenAll(restaurantTask, categoriesTask);
+            restaurant = await restaurantTask;
+            categories = await categoriesTask;
+            await ChargerProduitsAsync();
+        }
+        catch (ApiException)
+        {
+            restaurant = null;
+        }
+        finally
+        {
+            chargement = false;
+            chargementProduits = false;
+        }
+    }
+
+    private async Task ChargerProduitsAsync()
+    {
+        chargementProduits = true;
+        try
+        {
+            int? categorie = int.TryParse(categorieId, out var valeur) ? valeur : null;
+            var resultat = await Api.GetProduitsAsync(new ProduitQueryDto(null, categorie, Id, null, null, true, null, 1, 100));
+            produits = resultat.Items;
+        }
+        catch (ApiException)
+        {
+            produits = [];
+        }
+        finally
+        {
+            chargementProduits = false;
+        }
+    }
+}

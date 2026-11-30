@@ -1,0 +1,177 @@
+@page "/commande/{Id:int}"
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize]
+@inject IApiClient Api
+
+<PageTitle>Commande #@Id — FoodOrder</PageTitle>
+
+@if (chargement)
+{
+    <section class="section container"><div class="text-muted">Chargement de la commande…</div></section>
+}
+else if (commande is null)
+{
+    <section class="section container"><div class="empty-state"><h2>Commande introuvable</h2><a class="btn btn-brand" href="my-orders">Mes commandes</a></div></section>
+}
+else
+{
+    <header class="page-header">
+        <div class="container">
+            <a class="btn btn-sm btn-outline-brand mb-3" href="my-orders">← Mes commandes</a>
+            <span class="eyebrow">Détail de commande</span>
+            <h1>Commande #@commande.Id</h1>
+            <p>Passée le @commande.DateCommande.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @commande.RestaurantNom</p>
+        </div>
+    </header>
+
+    <section class="section container">
+        <div class="detail-grid">
+            <div>
+                <div class="form-card mb-4">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h2>Articles</h2>
+                        <span class="status-badge status-@commande.Statut.ToString().ToLowerInvariant()">@commande.Statut</span>
+                    </div>
+                    @foreach (var ligne in commande.Lignes)
+                    {
+                        <div class="summary-line">
+                            <span>@ligne.Quantite × @ligne.ProduitNom</span>
+                            <strong>@Prix(ligne.SousTotal)</strong>
+                        </div>
+                    }
+                    <div class="summary-line summary-total"><span>Total</span><strong>@Prix(commande.MontantTotal)</strong></div>
+                </div>
+
+                <div class="form-card">
+                    <h2>Livraison</h2>
+                    <div class="summary-line"><span>Adresse</span><strong>@commande.AdresseLivraison</strong></div>
+                    <div class="summary-line"><span>Téléphone</span><strong>@commande.TelephoneLivraison</strong></div>
+                    <div class="summary-line"><span>Livraison estimée</span><strong>@commande.DateLivraisonEstimee.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></div>
+                    @if (!string.IsNullOrWhiteSpace(commande.Notes))
+                    {
+                        <div class="summary-line"><span>Notes</span><strong>@commande.Notes</strong></div>
+                    }
+                </div>
+            </div>
+
+            <aside>
+                <div class="form-card mb-4">
+                    <h2>Suivi</h2>
+                    <ol class="timeline">
+                        @foreach (var etape in Etapes)
+                        {
+                            <li class="@(etape == commande.Statut ? "active" : "") @(IndexEtape(etape) < IndexEtape(commande.Statut) ? "done" : "")">@etape</li>
+                        }
+                    </ol>
+                    @if (commande.Statut is StatutCommande.Refusee or StatutCommande.Annulee)
+                    {
+                        <div class="alert alert-secondary py-2 mt-3">Cette commande est @commande.Statut.ToString().ToLowerInvariant().</div>
+                    }
+                </div>
+
+                <div class="form-card mb-4">
+                    <h2>Paiement</h2>
+                    @if (commande.Paiement is null)
+                    {
+                        <div class="alert alert-warning py-2">Aucun paiement enregistré.</div>
+                    }
+                    else
+                    {
+                        <div class="summary-line"><span>Méthode</span><strong>@commande.Paiement.MethodePaiement</strong></div>
+                        <div class="summary-line"><span>Statut</span><strong>@commande.Paiement.StatutPaiement</strong></div>
+                        <div class="summary-line"><span>Référence</span><strong class="small">@commande.Paiement.ReferenceTransaction</strong></div>
+                    }
+                </div>
+
+                <AuthorizeView Roles="RestaurantManager,Admin">
+                    <Authorized>
+                        @if (!commande.Statut.EstFinal())
+                        {
+                            var suivants = commande.Statut.Suivants().ToList();
+                            @if (suivants.Count > 0)
+                            {
+                                <div class="form-card">
+                                    <h2>Changer le statut</h2>
+                                    <select class="form-select mb-3" @bind="nouveauStatut">
+                                        @foreach (var statut in suivants)
+                                        {
+                                            <option value="@statut">@statut</option>
+                                        }
+                                    </select>
+                                    @if (erreur is not null)
+                                    {
+                                        <div class="alert alert-danger py-2">@erreur</div>
+                                    }
+                                    <button class="btn btn-brand w-100" disabled="@(envoi)" @onclick="ChangerStatutAsync">
+                                        @(envoi ? "Mise à jour…" : "Valider le changement")
+                                    </button>
+                                </div>
+                            }
+                        }
+                    </Authorized>
+                </AuthorizeView>
+            </aside>
+        </div>
+    </section>
+}
+
+@code {
+    private static readonly StatutCommande[] Etapes =
+    [
+        StatutCommande.EnAttente, StatutCommande.Acceptee, StatutCommande.EnPreparation,
+        StatutCommande.Prete, StatutCommande.EnLivraison, StatutCommande.Livree
+    ];
+
+    private bool chargement = true;
+    private bool envoi;
+    private string? erreur;
+    private CommandeDto? commande;
+    private StatutCommande nouveauStatut;
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            commande = await Api.GetCommandeAsync(Id);
+            nouveauStatut = commande.Statut.Suivants().FirstOrDefault();
+        }
+        catch (ApiException)
+        {
+            commande = null;
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private static int IndexEtape(StatutCommande statut) => Array.IndexOf(Etapes, statut);
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+
+    private async Task ChangerStatutAsync()
+    {
+        if (commande is null)
+            return;
+        envoi = true;
+        erreur = null;
+        try
+        {
+            commande = await Api.UpdateStatutAsync(commande.Id, nouveauStatut);
+            nouveauStatut = commande.Statut.Suivants().FirstOrDefault();
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+        finally
+        {
+            envoi = false;
+        }
+    }
+}

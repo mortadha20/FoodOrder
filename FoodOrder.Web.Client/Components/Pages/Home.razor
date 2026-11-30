@@ -1,0 +1,138 @@
+@page "/"
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Components
+@using FoodOrder.Web.Client.Services
+@inject IApiClient Api
+
+<PageTitle>FoodOrder — Livraison de cuisine tunisienne</PageTitle>
+
+<section class="hero">
+    <div class="container hero-grid">
+        <div class="hero-copy">
+            <span class="eyebrow">Tunisie · Livraison à domicile</span>
+            <h1>La meilleure table, <em>chez vous.</em></h1>
+            <p>Découvrez des restaurants tunisiens, composez votre menu et suivez votre commande en temps réel. Une expérience simple, rapide et gourmande.</p>
+            <div class="d-flex flex-wrap gap-3 mt-4">
+                <a class="btn btn-brand btn-lg" href="restaurants">Explorer les restaurants</a>
+                <a class="btn btn-outline-light btn-lg" href="menu">Voir le menu</a>
+            </div>
+            <div class="hero-stats">
+                <div><strong>@(chargement ? "…" : restaurantsTotal.ToString())</strong><span>restaurants partenaires</span></div>
+                <div><strong>@(chargement ? "…" : produitsTotal.ToString())</strong><span>spécialités</span></div>
+                <div><strong>@(chargement ? "…" : categoriesTotal.ToString())</strong><span>catégories gourmandes</span></div>
+            </div>
+        </div>
+        <div class="hero-visual">
+            <img src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=1000" alt="Table de restaurant" />
+            <div class="hero-floating">
+                <span class="small">Suivi de commande</span>
+                <strong>En temps réel</strong>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="section container">
+    <div class="section-head">
+        <div>
+            <span class="eyebrow">À la une</span>
+            <h2>Restaurants à découvrir</h2>
+        </div>
+        <a class="btn btn-outline-brand" href="restaurants">Tous les restaurants</a>
+    </div>
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement des restaurants…</div>
+    }
+    else
+    {
+        <div class="restaurant-grid">
+            @foreach (var restaurant in restaurants)
+            {
+                <a class="restaurant-card" href="restaurant/@restaurant.Id">
+                    <img src="@(string.IsNullOrWhiteSpace(restaurant.ImageUrl) ? ImageFallback : restaurant.ImageUrl)" alt="@restaurant.Nom" loading="lazy" />
+                    <div class="restaurant-card-body">
+                        <h3>@restaurant.Nom</h3>
+                        <p class="small text-muted mb-2">@restaurant.Ville · @restaurant.NombreProduits spécialités</p>
+                        <span class="btn btn-brand btn-sm">Voir le menu</span>
+                    </div>
+                </a>
+            }
+        </div>
+    }
+</section>
+
+<section class="section section-alt">
+    <div class="container">
+        <div class="section-head">
+            <div>
+                <span class="eyebrow">Nos catégories</span>
+                <h2>Choisissez votre envie</h2>
+            </div>
+        </div>
+        <div class="category-grid">
+            @foreach (var categorie in categories)
+            {
+                <a class="category-card" href="menu?categorieId=@categorie.Id">
+                    <img src="@(string.IsNullOrWhiteSpace(categorie.ImageUrl) ? ImageFallback : categorie.ImageUrl)" alt="@categorie.Libelle" loading="lazy" />
+                    <span>@categorie.Libelle</span>
+                </a>
+            }
+        </div>
+    </div>
+</section>
+
+<section class="section container">
+    <div class="section-head">
+        <div>
+            <span class="eyebrow">Les plus aimés</span>
+            <h2>Plats populaires</h2>
+        </div>
+        <a class="btn btn-outline-brand" href="menu">Tout le menu</a>
+    </div>
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement des produits…</div>
+    }
+    else
+    {
+        <ProductGrid Produits="produits" />
+    }
+</section>
+
+@code {
+    private const string ImageFallback = "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800";
+    private bool chargement = true;
+    private int restaurantsTotal;
+    private int produitsTotal;
+    private int categoriesTotal;
+    private IReadOnlyList<RestaurantDto> restaurants = [];
+    private IReadOnlyList<ProduitDto> produits = [];
+    private IReadOnlyList<CategorieDto> categories = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var restaurantTask = Api.GetRestaurantsAsync(new RestaurantQueryDto(null, null, null, 1, 3));
+            var produitTask = Api.GetProduitsAsync(new ProduitQueryDto(null, null, null, null, null, true, null, 1, 4));
+            var categorieTask = Api.GetCategoriesAsync();
+            await Task.WhenAll(restaurantTask, produitTask, categorieTask);
+            var restaurantPage = await restaurantTask;
+            var produitPage = await produitTask;
+            restaurants = restaurantPage.Items;
+            produits = produitPage.Items;
+            categories = await categorieTask;
+            restaurantsTotal = restaurantPage.TotalCount;
+            produitsTotal = produitPage.TotalCount;
+            categoriesTotal = categories.Count;
+        }
+        catch (ApiException)
+        {
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+}

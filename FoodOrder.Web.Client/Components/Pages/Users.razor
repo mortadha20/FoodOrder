@@ -1,0 +1,126 @@
+@page "/admin/users"
+@using System.Security.Claims
+@using FoodOrder.Shared
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject IApiClient Api
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Utilisateurs — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Administration</span>
+        <h1>Utilisateurs</h1>
+        <p>Attribuez les rôles et activez ou désactivez les comptes de la plateforme.</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement des utilisateurs…</div>
+    }
+    else
+    {
+        <div class="table-responsive admin-table">
+            <table class="table align-middle">
+                <thead><tr><th>Utilisateur</th><th>Inscrit le</th><th>Rôle</th><th>Statut</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach (var utilisateur in utilisateurs)
+                    {
+                        var roles = Roles.ContainsKey(utilisateur.Id) ? Roles[utilisateur.Id] : utilisateur.Roles.FirstOrDefault() ?? "Client";
+                        <tr>
+                            <td>
+                                <strong>@utilisateur.Prenom @utilisateur.Nom</strong><br />
+                                <span class="small text-muted">@utilisateur.Email</span>
+                            </td>
+                            <td>@utilisateur.DateInscription.ToString("dd/MM/yyyy")</td>
+                            <td>
+                                <select class="form-select form-select-sm" value="@roles"
+                                        @onchange="args => ChangerRole(utilisateur.Id, args)">
+                                    @foreach (var role in RolesPossibles)
+                                    {
+                                        <option value="@role">@role</option>
+                                    }
+                                </select>
+                            </td>
+                            <td><span class="badge @(utilisateur.IsActive ? "bg-success" : "bg-secondary")">@(utilisateur.IsActive ? "Actif" : "Inactif")</span></td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-brand" disabled="@(utilisateur.Id == monId)"
+                                        @onclick="() => EnregistrerRoleAsync(utilisateur.Id)">Rôle</button>
+                                <button class="btn btn-sm btn-outline-danger" disabled="@(utilisateur.Id == monId)"
+                                        @onclick="() => BasculerActivationAsync(utilisateur)">
+                                    @(utilisateur.IsActive ? "Désactiver" : "Activer")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (erreur is not null)
+        {
+            <div class="alert alert-danger mt-3">@erreur</div>
+        }
+    }
+</section>
+
+@code {
+    private static readonly string[] RolesPossibles = ["Client", "RestaurantManager", "Admin"];
+    private bool chargement = true;
+    private string? erreur;
+    private string? monId;
+    private IReadOnlyList<UtilisateurDto> utilisateurs = [];
+    private Dictionary<string, string> Roles = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        monId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        try
+        {
+            utilisateurs = await Api.GetUtilisateursAsync();
+            foreach (var utilisateur in utilisateurs)
+                Roles[utilisateur.Id] = utilisateur.Roles.FirstOrDefault() ?? "Client";
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private void ChangerRole(string id, ChangeEventArgs args) => Roles[id] = args.Value?.ToString() ?? "Client";
+
+    private async Task EnregistrerRoleAsync(string id)
+    {
+        erreur = null;
+        try
+        {
+            await Api.ChangeRoleAsync(id, Roles[id]);
+            utilisateurs = await Api.GetUtilisateursAsync();
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+    }
+
+    private async Task BasculerActivationAsync(UtilisateurDto utilisateur)
+    {
+        erreur = null;
+        try
+        {
+            await Api.SetActivationAsync(utilisateur.Id, !utilisateur.IsActive);
+            utilisateurs = await Api.GetUtilisateursAsync();
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+    }
+}

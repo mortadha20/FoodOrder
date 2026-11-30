@@ -1,0 +1,119 @@
+@page "/produit/{Id:int}"
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Services
+@inject IApiClient Api
+@inject CartService Cart
+
+<PageTitle>@(produit?.Nom ?? "Produit") — FoodOrder</PageTitle>
+
+@if (chargement)
+{
+    <section class="section container"><div class="text-muted">Chargement du plat…</div></section>
+}
+else if (produit is null)
+{
+    <section class="section container"><div class="empty-state"><h2>Plat introuvable</h2><a class="btn btn-brand" href="menu">Retour au menu</a></div></section>
+}
+else
+{
+    <section class="section container">
+        <a class="btn btn-sm btn-outline-brand mb-4" href="restaurant/@produit.RestaurantId">← Retour au restaurant</a>
+        <div class="detail-grid">
+            <div class="detail-image">
+                <img src="@(string.IsNullOrWhiteSpace(produit.ImageUrl) ? ImageFallback : produit.ImageUrl)" alt="@produit.Nom" />
+            </div>
+            <div class="detail-copy">
+                <span class="eyebrow">@produit.CategorieLibelle · @produit.RestaurantNom</span>
+                <h1>@produit.Nom</h1>
+                <p class="lead">@produit.Description</p>
+                <div class="detail-facts">
+                    <div><span class="text-muted small">Prix</span><strong class="price-tag-large">@Prix(produit.Prix)</strong></div>
+                    <div><span class="text-muted small">Préparation</span><strong>@produit.TempsPreparationMinutes min</strong></div>
+                    <div><span class="text-muted small">Disponibilité</span><strong class="@(produit.IsAvailable ? "text-success" : "text-danger")">@(produit.IsAvailable ? "En stock" : "Indisponible")</strong></div>
+                </div>
+
+                <AuthorizeView Roles="Client,RestaurantManager,Admin">
+                    <Authorized>
+                        @if (produit.IsAvailable)
+                        {
+                            <div class="quantity-picker mt-4">
+                                <button class="btn btn-outline-brand" @onclick="() => quantite = Math.Max(1, quantite - 1)">−</button>
+                                <span>@quantite</span>
+                                <button class="btn btn-outline-brand" @onclick="() => quantite = Math.Min(20, quantite + 1)">+</button>
+                            </div>
+                            <button class="btn btn-brand btn-lg mt-4" disabled="@(ajoutEnCours)" @onclick="AjouterAsync">
+                                @(ajoutEnCours ? "Ajout en cours…" : $"Ajouter au panier · {Prix(produit.Prix * quantite)}")
+                            </button>
+                            @if (message is not null)
+                            {
+                                <div class="alert @(estErreur ? "alert-danger" : "alert-success") mt-3 py-2">@message</div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="alert alert-secondary mt-4">Ce plat est momentanément indisponible.</div>
+                        }
+                    </Authorized>
+                    <NotAuthorized>
+                        <div class="alert alert-info mt-4">
+                            <a class="btn btn-brand" href="login?returnUrl=@Uri.EscapeDataString($"/produit/{Id}")">Connectez-vous</a> pour ajouter ce plat à votre panier.
+                        </div>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    private const string ImageFallback = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=1000";
+    private bool chargement = true;
+    private bool ajoutEnCours;
+    private bool estErreur;
+    private int quantite = 1;
+    private string? message;
+    private ProduitDto? produit;
+
+    [Parameter]
+    public int Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            produit = await Api.GetProduitAsync(Id);
+        }
+        catch (ApiException)
+        {
+            produit = null;
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+
+    private async Task AjouterAsync()
+    {
+        if (produit is null)
+            return;
+        ajoutEnCours = true;
+        estErreur = false;
+        try
+        {
+            await Cart.AddAsync(produit, quantite);
+            message = "Ajouté au panier. Vous pouvez continuer vos achats ou passer commande.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            estErreur = true;
+            message = ex.Message;
+        }
+        finally
+        {
+            ajoutEnCours = false;
+        }
+    }
+}

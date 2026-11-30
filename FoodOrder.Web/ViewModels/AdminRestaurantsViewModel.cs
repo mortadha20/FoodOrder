@@ -1,0 +1,12 @@
+using FoodOrder.Shared;
+
+namespace FoodOrder.Web.ViewModels;
+
+public sealed class AdminRestaurantsViewModel
+{
+    public IReadOnlyList<RestaurantDto> Restaurants { get; set; } = [];
+
+    public RestaurantUpdateDto Formulaire { get; set; } = new();
+
+    public int? EditionId { get; set; }
+}

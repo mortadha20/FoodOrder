@@ -1,0 +1,155 @@
+@page "/menu"
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Components
+@inject IApiClient Api
+
+<PageTitle>Menu — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Carte complète</span>
+        <h1>Choisissez votre plat</h1>
+        <p>Filtrez par restaurant, catégorie et prix pour trouver la perle rare.</p>
+    </div>
+</header>
+
+<section class="section container">
+    <div class="filter-bar">
+        <input class="form-control" placeholder="Rechercher un plat…" @bind="recherche" @bind:event="oninput" @onkeydown="RechercherClavierAsync" />
+        <select class="form-select" @bind="categorieId">
+            <option value="">Toutes les catégories</option>
+            @foreach (var categorie in categories)
+            {
+                <option value="@categorie.Id">@categorie.Libelle</option>
+            }
+        </select>
+        <select class="form-select" @bind="restaurantId">
+            <option value="">Tous les restaurants</option>
+            @foreach (var restaurant in restaurants)
+            {
+                <option value="@restaurant.Id">@restaurant.Nom</option>
+            }
+        </select>
+        <input class="form-control" type="number" min="0" placeholder="Prix min" @bind="prixMin" />
+        <input class="form-control" type="number" min="0" placeholder="Prix max" @bind="prixMax" />
+        <button class="btn btn-brand" @onclick="ChargerAsync">Filtrer</button>
+    </div>
+
+    @if (chargement)
+    {
+        <div class="text-muted my-4">Chargement du menu…</div>
+    }
+    else if (produits.Count == 0)
+    {
+        <div class="empty-state"><h2>Aucun plat ne correspond</h2><button class="btn btn-outline-brand" @onclick="ReinitialiserAsync">Effacer les filtres</button></div>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-center my-4">
+            <span class="small text-muted">@produits.Count plat(s) disponible(s)</span>
+            <select class="form-select form-select-sm w-auto" @bind="tri" @bind:after="ChargerAsync">
+                <option value="nom">Nom (A-Z)</option>
+                <option value="prix-asc">Prix croissant</option>
+                <option value="prix-desc">Prix décroissant</option>
+            </select>
+        </div>
+        <ProductGrid Produits="produits" />
+        @if (totalPages > 1)
+        {
+            <nav class="pagination-wrap">
+                <button class="btn btn-outline-brand btn-sm" disabled="@(page <= 1)" @onclick="() => AllerPageAsync(page - 1)">Précédent</button>
+                <span class="small mx-3">Page @(page) sur @totalPages</span>
+                <button class="btn btn-outline-brand btn-sm" disabled="@(page >= totalPages)" @onclick="() => AllerPageAsync(page + 1)">Suivant</button>
+            </nav>
+        }
+    }
+</section>
+
+@code {
+    private string recherche = string.Empty;
+    private string categorieId = string.Empty;
+    private string restaurantId = string.Empty;
+    private decimal? prixMin;
+    private decimal? prixMax;
+    private string tri = "nom";
+    private int page = 1;
+    private int totalPages;
+    private bool chargement = true;
+    private IReadOnlyList<ProduitDto> produits = [];
+    private IReadOnlyList<CategorieDto> categories = [];
+    private IReadOnlyList<RestaurantDto> restaurants = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var categoriesTask = Api.GetCategoriesAsync();
+            var restaurantsTask = Api.GetRestaurantsAsync(new RestaurantQueryDto(null, null, null, 1, 100));
+            await Task.WhenAll(categoriesTask, restaurantsTask);
+            categories = await categoriesTask;
+            restaurants = (await restaurantsTask).Items;
+            await ChargerAsync();
+        }
+        catch (ApiException)
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task ChargerAsync()
+    {
+        page = 1;
+        chargement = true;
+        try
+        {
+            var resultat = await Api.GetProduitsAsync(ConstruireRequete());
+            produits = resultat.Items;
+            totalPages = resultat.TotalPages;
+        }
+        catch (ApiException)
+        {
+            produits = [];
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task AllerPageAsync(int nouvellePage)
+    {
+        page = nouvellePage;
+        chargement = true;
+        try
+        {
+            var resultat = await Api.GetProduitsAsync(ConstruireRequete());
+            produits = resultat.Items;
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private ProduitQueryDto ConstruireRequete() => new(
+        recherche,
+        int.TryParse(categorieId, out var categorie) ? categorie : null,
+        int.TryParse(restaurantId, out var restaurant) ? restaurant : null,
+        prixMin, prixMax, true, tri, page, 12);
+
+    private async Task ReinitialiserAsync()
+    {
+        recherche = string.Empty;
+        categorieId = string.Empty;
+        restaurantId = string.Empty;
+        prixMin = null;
+        prixMax = null;
+        await ChargerAsync();
+    }
+
+    private async Task RechercherClavierAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+            await ChargerAsync();
+    }
+}

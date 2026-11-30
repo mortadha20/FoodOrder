@@ -1,0 +1,315 @@
+@apiUrl = http://localhost:5047
+
+# Comptes seed : client@foodorder.local / Client123! ; manager@foodorder.local / Manager123! ; admin@foodorder.local / Admin123!
+# Exécuter les requêtes DANS L'ORDRE. Les jetons et identifiants sont repris des réponses nommées.
+
+### Connexion Client
+# @name loginClient
+POST {{apiUrl}}/api/auth/connexion
+Content-Type: application/json
+
+{ "email": "client@foodorder.local", "motDePasse": "Client123!" }
+
+### Connexion Gérant
+# @name loginManager
+POST {{apiUrl}}/api/auth/connexion
+Content-Type: application/json
+
+{ "email": "manager@foodorder.local", "motDePasse": "Manager123!" }
+
+### Connexion Admin
+# @name loginAdmin
+POST {{apiUrl}}/api/auth/connexion
+Content-Type: application/json
+
+{ "email": "admin@foodorder.local", "motDePasse": "Admin123!" }
+
+### Profil connecté (Client)
+GET {{apiUrl}}/api/auth/moi
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+### Modifier mon profil (Client)
+PUT {{apiUrl}}/api/auth/moi
+Content-Type: application/json
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+{ "nom": "Ben Ali", "prenom": "Sofia", "email": "client@foodorder.local" }
+
+### ERREUR 401 : profil sans jeton
+GET {{apiUrl}}/api/auth/moi
+
+### Liste paginée des restaurants (anonyme)
+GET {{apiUrl}}/api/restaurants?page=1&pageSize=5&sort=ville
+
+### Détail d'un restaurant (anonyme)
+GET {{apiUrl}}/api/restaurants/1
+
+### Liste des catégories (anonyme)
+GET {{apiUrl}}/api/categories
+
+### Liste des produits disponibles avec filtres (anonyme)
+GET {{apiUrl}}/api/produits?isAvailable=true&categorieId=1&sort=prix-asc&page=1&pageSize=5
+
+### Détail d'un produit (anonyme)
+GET {{apiUrl}}/api/produits/1
+
+### ERREUR 403 : Client qui crée un produit
+POST {{apiUrl}}/api/produits
+Content-Type: application/json
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+{ "nom": "Interdit", "prix": 1, "tempsPreparationMinutes": 10, "restaurantId": 1, "categorieId": 1 }
+
+### ERREUR 403 : Client sur les utilisateurs
+GET {{apiUrl}}/api/admin/utilisateurs
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+### Liste des utilisateurs (Admin)
+GET {{apiUrl}}/api/admin/utilisateurs
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+### Statistiques globales (Admin)
+GET {{apiUrl}}/api/admin/statistiques
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+### Créer une catégorie (Gérant)
+# @name createCategorie
+POST {{apiUrl}}/api/categories
+Content-Type: application/json
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+
+{ "libelle": "Cocktails", "description": "Boissons froides", "imageUrl": "" }
+
+### Modifier la catégorie (Gérant)
+PUT {{apiUrl}}/api/categories/{{createCategorie.response.body.$.id}}
+Content-Type: application/json
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+
+{ "libelle": "Boissons fraiches", "description": "Catégorie modifiée", "imageUrl": "" }
+
+### Créer un produit (Gérant)
+# @name createProduit
+POST {{apiUrl}}/api/produits
+Content-Type: application/json
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+
+{ "nom": "Produit test HTTP", "description": "Créé depuis FoodOrder.http", "prix": 12.50, "imageUrl": "", "isAvailable": true, "tempsPreparationMinutes": 15, "restaurantId": 1, "categorieId": 1 }
+
+### Modifier le produit (Gérant)
+PUT {{apiUrl}}/api/produits/{{createProduit.response.body.$.id}}
+Content-Type: application/json
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+
+{ "nom": "Produit test HTTP modifie", "description": "Modifié depuis FoodOrder.http", "prix": 13.50, "imageUrl": "", "isAvailable": true, "tempsPreparationMinutes": 18, "restaurantId": 1, "categorieId": 1 }
+
+### Supprimer le produit (Gérant)
+DELETE {{apiUrl}}/api/produits/{{createProduit.response.body.$.id}}
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+
+### Supprimer la catégorie (Admin)
+DELETE {{apiUrl}}/api/categories/{{createCategorie.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+### Passer une commande (Client)
+# @name createCommande
+POST {{apiUrl}}/api/commandes
+Content-Type: application/json
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+{
+  "restaurantId": 1,
+  "adresseLivraison": "12 rue de la Medina, Tunis",
+  "telephoneLivraison": "0021612345678",
+  "notes": "Commande de test",
+  "lignes": [
+    { "produitId": 1, "quantite": 2 }
+  ]
+}
+
+### Payer la commande (Client)
+# @name createPaiement
+POST {{apiUrl}}/api/paiements
+Content-Type: application/json
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+{ "commandeId": {{createCommande.response.body.$.id}}, "methodePaiement": "Carte bancaire simulee" }
+
+### Détail de la commande avec paiement (Client)
+GET {{apiUrl}}/api/commandes/{{createCommande.response.body.$.id}}
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+### Paiement de la commande (Client)
+GET {{apiUrl}}/api/paiements/{{createCommande.response.body.$.id}}
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+### Mes commandes (Client)
+GET {{apiUrl}}/api/commandes/moi
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+### Commandes du restaurant (Gérant)
+GET {{apiUrl}}/api/commandes/restaurant
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+
+### Statistiques du gérant
+GET {{apiUrl}}/api/commandes/statistiques
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+
+### Toutes les commandes (Admin)
+GET {{apiUrl}}/api/commandes?page=1&pageSize=10
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+### Accepter la commande (Gérant) — statut 1 = Acceptee
+PUT {{apiUrl}}/api/commandes/{{createCommande.response.body.$.id}}/statut
+Content-Type: application/json
+Authorization: Bearer {{loginManager.response.body.$.accessToken}}
+
+{ "statut": 1 }
+
+### ERREUR 409 : le client ne peut annuler qu'une commande EnAttente
+POST {{apiUrl}}/api/commandes/{{createCommande.response.body.$.id}}/annuler
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+### Deuxième commande à annuler (Client)
+# @name createCommande2
+POST {{apiUrl}}/api/commandes
+Content-Type: application/json
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+{
+  "restaurantId": 1,
+  "adresseLivraison": "8 avenue Habib Bourguiba, Tunis",
+  "telephoneLivraison": "0021698765432",
+  "lignes": [{ "produitId": 2, "quantite": 1 }]
+}
+
+### Annuler la deuxième commande (Client)
+POST {{apiUrl}}/api/commandes/{{createCommande2.response.body.$.id}}/annuler
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+### ERREUR 409 : produit indisponible (id 30)
+POST {{apiUrl}}/api/commandes
+Content-Type: application/json
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+{
+  "restaurantId": 10,
+  "adresseLivraison": "12 rue de la Medina, Tunis",
+  "telephoneLivraison": "0021612345678",
+  "lignes": [{ "produitId": 30, "quantite": 1 }]
+}
+
+### ERREUR 409 : produits de deux restaurants différents
+POST {{apiUrl}}/api/commandes
+Content-Type: application/json
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+{
+  "restaurantId": 1,
+  "adresseLivraison": "12 rue de la Medina, Tunis",
+  "telephoneLivraison": "0021612345678",
+  "lignes": [
+    { "produitId": 1, "quantite": 1 },
+    { "produitId": 4, "quantite": 1 }
+  ]
+}
+
+### ERREUR 400 : quantité maximale 20 dépassée
+POST {{apiUrl}}/api/commandes
+Content-Type: application/json
+Authorization: Bearer {{loginClient.response.body.$.accessToken}}
+
+{
+  "restaurantId": 1,
+  "adresseLivraison": "12 rue de la Medina, Tunis",
+  "telephoneLivraison": "0021612345678",
+  "lignes": [{ "produitId": 1, "quantite": 21 }]
+}
+
+### Inscription d'un autre client
+# @name inscriptionAutre
+POST {{apiUrl}}/api/auth/inscription
+Content-Type: application/json
+
+{ "nom": "Autre", "prenom": "Client", "email": "autre@foodorder.local", "motDePasse": "Autre123!" }
+
+### ERREUR 409 : email déjà utilisé
+POST {{apiUrl}}/api/auth/inscription
+Content-Type: application/json
+
+{ "nom": "Doublon", "prenom": "Test", "email": "client@foodorder.local", "motDePasse": "Doublon123!" }
+
+### ERREUR 400 : mot de passe faible
+POST {{apiUrl}}/api/auth/inscription
+Content-Type: application/json
+
+{ "nom": "Faible", "prenom": "Test", "email": "faible@foodorder.local", "motDePasse": "faible" }
+
+### Admin : passer le compte en RestaurantManager
+PUT {{apiUrl}}/api/admin/utilisateurs/{{inscriptionAutre.response.body.$.utilisateur.id}}/role
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+{ "role": "RestaurantManager" }
+
+### Admin : désactiver le compte
+PUT {{apiUrl}}/api/admin/utilisateurs/{{inscriptionAutre.response.body.$.utilisateur.id}}/activation
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+{ "isActive": false }
+
+### ERREUR 401 : compte désactivé
+POST {{apiUrl}}/api/auth/connexion
+Content-Type: application/json
+
+{ "email": "autre@foodorder.local", "motDePasse": "Autre123!" }
+
+### Refresh — rotation des jetons
+# @name refreshTokens
+POST {{apiUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{loginClient.response.body.$.refreshToken}}" }
+
+### ERREUR 401 : réutilisation de l'ancien refresh token
+POST {{apiUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{loginClient.response.body.$.refreshToken}}" }
+
+### Déconnexion (204)
+POST {{apiUrl}}/api/auth/deconnexion
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshTokens.response.body.$.refreshToken}}" }
+
+### ERREUR 401 : refresh après déconnexion
+POST {{apiUrl}}/api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshTokens.response.body.$.refreshToken}}" }
+
+### Verrouillage — création d'un compte dédié
+# @name inscriptionVerrou
+POST {{apiUrl}}/api/auth/inscription
+Content-Type: application/json
+
+{ "nom": "Verrou", "prenom": "Test", "email": "verrou@foodorder.local", "motDePasse": "Verrou123!" }
+
+### ERREUR 401 : 5 échecs de connexion (à exécuter 5 fois)
+POST {{apiUrl}}/api/auth/connexion
+Content-Type: application/json
+
+{ "email": "verrou@foodorder.local", "motDePasse": "Mauvais123!" }
+
+### ERREUR 401 : 6e tentative avec le bon mot de passe
+POST {{apiUrl}}/api/auth/connexion
+Content-Type: application/json
+
+{ "email": "verrou@foodorder.local", "motDePasse": "Verrou123!" }
+
+### Rate limiting — attendre 60 s puis exécuter 21 fois rapidement (21e appel = 429)
+POST {{apiUrl}}/api/auth/connexion
+Content-Type: application/json
+
+{ "email": "inexistant@foodorder.local", "motDePasse": "Inexistant123!" }

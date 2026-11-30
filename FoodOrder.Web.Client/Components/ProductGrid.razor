@@ -1,0 +1,90 @@
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Services
+@inject CartService Cart
+@inject NavigationManager Navigation
+
+<div class="product-grid">
+    @foreach (var produit in Produits)
+    {
+        <article class="product-card">
+            <a href="produit/@produit.Id" class="product-image-link">
+                <img src="@(string.IsNullOrWhiteSpace(produit.ImageUrl) ? ImageFallback : produit.ImageUrl)"
+                     alt="@produit.Nom" loading="lazy" />
+                @if (!produit.IsAvailable)
+                {
+                    <span class="badge bg-dark product-badge">Indisponible</span>
+                }
+            </a>
+            <div class="product-body">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <a class="product-title" href="produit/@produit.Id">@produit.Nom</a>
+                        <div class="product-meta">@produit.CategorieLibelle · @produit.RestaurantNom</div>
+                    </div>
+                    <strong class="price-tag">@Prix(produit.Prix)</strong>
+                </div>
+                <p class="product-description">@tronquer(produit.Description)</p>
+                <div class="d-flex justify-content-between align-items-center mt-3">
+                    <span class="small text-muted">@produit.TempsPreparationMinutes min</span>
+                    <AuthorizeView Roles="Client,RestaurantManager,Admin">
+                        <Authorized>
+                            <button class="btn btn-brand btn-sm" disabled="@(!produit.IsAvailable || ajoutEnCours == produit.Id)"
+                                    @onclick="() => AjouterAsync(produit)">
+                                @(ajoutEnCours == produit.Id ? "Ajout..." : "Ajouter")
+                            </button>
+                        </Authorized>
+                        <NotAuthorized>
+                            <a class="btn btn-outline-brand btn-sm" href="@LoginUrl">Commander</a>
+                        </NotAuthorized>
+                    </AuthorizeView>
+                </div>
+                @if (message is not null && produit.Id == produitMessageId)
+                {
+                    <div class="small mt-2 @(message.StartsWith("Ajout") ? "text-success" : "text-danger")">@message</div>
+                }
+            </div>
+        </article>
+    }
+</div>
+
+@code {
+    private const string ImageFallback = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600";
+    private int? ajoutEnCours;
+    private int? produitMessageId;
+    private string? message;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ProduitDto> Produits { get; set; } = [];
+
+    private string LoginUrl =>
+        "login?returnUrl=" + Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri));
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+
+    private static string tronquer(string? texte)
+    {
+        if (string.IsNullOrWhiteSpace(texte))
+            return "Une sélection préparée avec soin.";
+        return texte.Length <= 90 ? texte : texte[..90] + "…";
+    }
+
+    private async Task AjouterAsync(ProduitDto produit)
+    {
+        ajoutEnCours = produit.Id;
+        message = null;
+        try
+        {
+            await Cart.AddAsync(produit);
+            message = "Ajouté au panier";
+        }
+        catch (InvalidOperationException ex)
+        {
+            message = ex.Message;
+        }
+        finally
+        {
+            ajoutEnCours = null;
+            produitMessageId = produit.Id;
+        }
+    }
+}

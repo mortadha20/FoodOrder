@@ -1,0 +1,136 @@
+@page "/checkout"
+@using System.ComponentModel.DataAnnotations
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Client,RestaurantManager,Admin")]
+@inject CartService Cart
+@inject IApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Finaliser la commande — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Dernière étape</span>
+        <h1>Finaliser la commande</h1>
+        <p>Vérifiez vos coordonnées et choisissez votre mode de paiement simulé.</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement du panier…</div>
+    }
+    else if (articles.Count == 0)
+    {
+        <div class="empty-state">
+            <h2>Votre panier est vide</h2>
+            <a class="btn btn-brand" href="menu">Choisir un plat</a>
+        </div>
+    }
+    else
+    {
+        <div class="checkout-layout">
+            <div>
+                <EditForm Model="commande" OnValidSubmit="ValiderAsync">
+                    <DataAnnotationsValidator />
+                    <div class="form-card">
+                        <h2>Livraison</h2>
+                        <div class="mb-3">
+                            <label class="form-label" for="adresse">Adresse complète</label>
+                            <InputText id="adresse" class="form-control" @bind-Value="commande.AdresseLivraison" />
+                            <ValidationMessage For="() => commande.AdresseLivraison" class="text-danger small" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="telephone">Téléphone</label>
+                            <InputText id="telephone" class="form-control" @bind-Value="commande.TelephoneLivraison" />
+                            <ValidationMessage For="() => commande.TelephoneLivraison" class="text-danger small" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="notes">Notes pour le restaurant (facultatif)</label>
+                            <InputTextArea id="notes" class="form-control" rows="3" @bind-Value="commande.Notes" />
+                            <ValidationMessage For="() => commande.Notes" class="text-danger small" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="paiement">Mode de paiement</label>
+                            <InputSelect id="paiement" class="form-select" @bind-Value="methodePaiement">
+                                <option value="Carte bancaire simulée">Carte bancaire simulée</option>
+                                <option value="Mobile money simulé">Mobile money simulé</option>
+                                <option value="Espèces à la livraison">Espèces à la livraison</option>
+                            </InputSelect>
+                        </div>
+                        @if (erreur is not null)
+                        {
+                            <div class="alert alert-danger py-2">@erreur</div>
+                        }
+                        <button class="btn btn-brand btn-lg w-100" disabled="@(envoiEnCours)">
+                            @(envoiEnCours ? "Traitement en cours…" : $"Confirmer et payer {Prix(Cart.Total)}")
+                        </button>
+                        <p class="small text-muted mt-3 mb-0">Aucun paiement réel n'est effectué : la transaction est simulée par l'API.</p>
+                    </div>
+                </EditForm>
+            </div>
+            <aside class="cart-summary">
+                <h2>Votre commande</h2>
+                <div class="small text-muted mb-3">@Cart.RestaurantNom</div>
+                @foreach (var item in articles)
+                {
+                    <div class="summary-line">
+                        <span>@item.Quantite × @item.Produit.Nom</span>
+                        <strong>@Prix(item.SousTotal)</strong>
+                    </div>
+                }
+                <div class="summary-line summary-total"><span>Total</span><strong>@Prix(Cart.Total)</strong></div>
+                <a class="btn btn-outline-brand w-100 mt-3" href="cart">Modifier le panier</a>
+            </aside>
+        </div>
+    }
+</section>
+
+@code {
+    private bool chargement = true;
+    private bool envoiEnCours;
+    private string? erreur;
+    private string methodePaiement = "Carte bancaire simulée";
+    private IReadOnlyList<CartItem> articles = [];
+    private CommandeCreateDto commande = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        articles = await Cart.GetItemsAsync();
+        commande.RestaurantId = Cart.RestaurantId ?? 0;
+        commande.Lignes = articles.Select(a => new LigneCommandeCreateDto { ProduitId = a.Produit.Id, Quantite = a.Quantite }).ToList();
+        chargement = false;
+    }
+
+    private async Task ValiderAsync()
+    {
+        envoiEnCours = true;
+        erreur = null;
+        try
+        {
+            commande.RestaurantId = Cart.RestaurantId ?? 0;
+            commande.Lignes = articles.Select(a => new LigneCommandeCreateDto { ProduitId = a.Produit.Id, Quantite = a.Quantite }).ToList();
+            var resultat = await Api.CreateCommandeAsync(commande);
+            await Api.CreatePaiementAsync(new PaiementCreateDto
+            {
+                CommandeId = resultat.Id,
+                MethodePaiement = methodePaiement
+            });
+            await Cart.ClearAsync();
+            Navigation.NavigateTo($"commande/{resultat.Id}");
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+        finally
+        {
+            envoiEnCours = false;
+        }
+    }
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+}

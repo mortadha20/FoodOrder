@@ -1,0 +1,167 @@
+@page "/admin/categories"
+@using FoodOrder.Shared
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject IApiClient Api
+
+<PageTitle>Catégories — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Administration</span>
+        <h1>Catégories</h1>
+        <p>Organisez le menu par familles de plats.</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement des catégories…</div>
+    }
+    else
+    {
+        <div class="management-layout">
+            <div class="form-card">
+                <h2>@(categorieId is null ? "Nouvelle catégorie" : "Modifier la catégorie")</h2>
+                <EditForm Model="formulaire" OnValidSubmit="EnregistrerAsync">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger small" />
+                    <div class="mb-3">
+                        <label class="form-label" for="libelle">Libellé</label>
+                        <InputText id="libelle" class="form-control" @bind-Value="formulaire.Libelle" />
+                        <ValidationMessage For="() => formulaire.Libelle" class="text-danger small" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="description">Description</label>
+                        <InputTextArea id="description" rows="2" class="form-control" @bind-Value="formulaire.Description" />
+                        <ValidationMessage For="() => formulaire.Description" class="text-danger small" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="image">URL de l'image</label>
+                        <InputText id="image" class="form-control" @bind-Value="formulaire.ImageUrl" />
+                        <ValidationMessage For="() => formulaire.ImageUrl" class="text-danger small" />
+                    </div>
+                    @if (erreur is not null)
+                    {
+                        <div class="alert alert-danger py-2">@erreur</div>
+                    }
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-brand" disabled="@(envoi)">@(envoi ? "Enregistrement…" : "Enregistrer")</button>
+                        @if (categorieId is not null)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" @onclick="Nouveau">Annuler</button>
+                        }
+                    </div>
+                </EditForm>
+            </div>
+            <div class="table-responsive admin-table">
+                <table class="table align-middle">
+                    <thead><tr><th>Libellé</th><th>Description</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        @foreach (var categorie in categories)
+                        {
+                            <tr>
+                                <td><strong>@categorie.Libelle</strong></td>
+                                <td class="small text-muted">@categorie.Description</td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-brand" @onclick="() => Modifier(categorie)">Modifier</button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => SupprimerAsync(categorie.Id)">Supprimer</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private bool chargement = true;
+    private bool envoi;
+    private string? erreur;
+    private int? categorieId;
+    private IReadOnlyList<CategorieDto> categories = [];
+    private CategorieCreateDto formulaire = new();
+
+    protected override async Task OnInitializedAsync() => await ChargerAsync();
+
+    private async Task ChargerAsync()
+    {
+        chargement = true;
+        try
+        {
+            categories = await Api.GetCategoriesAsync();
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private void Modifier(CategorieDto categorie)
+    {
+        categorieId = categorie.Id;
+        formulaire = new CategorieCreateDto
+        {
+            Libelle = categorie.Libelle,
+            Description = categorie.Description,
+            ImageUrl = categorie.ImageUrl
+        };
+        erreur = null;
+    }
+
+    private void Nouveau()
+    {
+        categorieId = null;
+        formulaire = new CategorieCreateDto();
+        erreur = null;
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        envoi = true;
+        erreur = null;
+        try
+        {
+            if (categorieId is null)
+                await Api.CreateCategorieAsync(formulaire);
+            else
+                await Api.UpdateCategorieAsync(categorieId.Value, new CategorieUpdateDto
+                {
+                    Libelle = formulaire.Libelle,
+                    Description = formulaire.Description,
+                    ImageUrl = formulaire.ImageUrl
+                });
+            Nouveau();
+            await ChargerAsync();
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+        finally
+        {
+            envoi = false;
+        }
+    }
+
+    private async Task SupprimerAsync(int id)
+    {
+        erreur = null;
+        try
+        {
+            await Api.DeleteCategorieAsync(id);
+            await ChargerAsync();
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+    }
+}

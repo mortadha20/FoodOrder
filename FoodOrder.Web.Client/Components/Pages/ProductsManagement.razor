@@ -1,0 +1,284 @@
+@page "/manager/products"
+@page "/admin/products"
+@using System.Security.Claims
+@using FoodOrder.Shared
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "RestaurantManager,Admin")]
+@inject IApiClient Api
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Gestion des produits — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Administration</span>
+        <h1>Gestion des produits</h1>
+        <p>Créez, modifiez et retirez les plats proposés à la commande.</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement des produits…</div>
+    }
+    else if (!estAdmin && restaurants.Count == 0)
+    {
+        <div class="empty-state"><h2>Aucun restaurant associé</h2><p>Créez d'abord votre restaurant depuis l'espace dédié.</p><a class="btn btn-brand" href="manager/restaurants">Créer mon restaurant</a></div>
+    }
+    else
+    {
+        <div class="management-layout">
+            <div class="form-card">
+                <h2>@(produitId is null ? "Nouveau produit" : "Modifier le produit")</h2>
+                <EditForm Model="formulaire" OnValidSubmit="EnregistrerAsync">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger small" />
+                    <div class="mb-3">
+                        <label class="form-label" for="nom">Nom</label>
+                        <InputText id="nom" class="form-control" @bind-Value="formulaire.Nom" />
+                        <ValidationMessage For="() => formulaire.Nom" class="text-danger small" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="description">Description</label>
+                        <InputTextArea id="description" rows="3" class="form-control" @bind-Value="formulaire.Description" />
+                        <ValidationMessage For="() => formulaire.Description" class="text-danger small" />
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="prix">Prix (DT)</label>
+                            <InputNumber id="prix" class="form-control" @bind-Value="formulaire.Prix" />
+                            <ValidationMessage For="() => formulaire.Prix" class="text-danger small" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="temps">Préparation (min)</label>
+                            <InputNumber id="temps" class="form-control" @bind-Value="formulaire.TempsPreparationMinutes" />
+                            <ValidationMessage For="() => formulaire.TempsPreparationMinutes" class="text-danger small" />
+                        </div>
+                    </div>
+                    <div class="mb-3 mt-3">
+                        <label class="form-label" for="image">URL de l'image</label>
+                        <InputText id="image" class="form-control" @bind-Value="formulaire.ImageUrl" />
+                        <ValidationMessage For="() => formulaire.ImageUrl" class="text-danger small" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="restaurant">Restaurant</label>
+                        <InputSelect id="restaurant" class="form-select" @bind-Value="formulaire.RestaurantId">
+                            @foreach (var restaurant in restaurants)
+                            {
+                                <option value="@restaurant.Id">@restaurant.Nom</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="() => formulaire.RestaurantId" class="text-danger small" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="categorie">Catégorie</label>
+                        <InputSelect id="categorie" class="form-select" @bind-Value="formulaire.CategorieId">
+                            @foreach (var categorie in categories)
+                            {
+                                <option value="@categorie.Id">@categorie.Libelle</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="() => formulaire.CategorieId" class="text-danger small" />
+                    </div>
+                    <div class="form-check mb-3">
+                        <InputCheckbox id="disponible" class="form-check-input" @bind-Value="formulaire.IsAvailable" />
+                        <label class="form-check-label" for="disponible">Disponible à la commande</label>
+                    </div>
+                    @if (erreur is not null)
+                    {
+                        <div class="alert alert-danger py-2">@erreur</div>
+                    }
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-brand" disabled="@(envoi)">@(envoi ? "Enregistrement…" : "Enregistrer")</button>
+                        @if (produitId is not null)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" @onclick="Nouveau">Annuler</button>
+                        }
+                    </div>
+                </EditForm>
+            </div>
+
+            <div>
+                <div class="filter-bar mb-3">
+                    <select class="form-select" @bind="filtreRestaurantId">
+                        <option value="">Tous les restaurants</option>
+                        @foreach (var restaurant in restaurants)
+                        {
+                            <option value="@restaurant.Id">@restaurant.Nom</option>
+                        }
+                    </select>
+                    <button class="btn btn-outline-brand" @onclick="ChargerAsync">Filtrer</button>
+                </div>
+                <div class="table-responsive admin-table">
+                    <table class="table align-middle">
+                        <thead><tr><th>Produit</th><th>Restaurant</th><th>Prix</th><th>Statut</th><th>Actions</th></tr></thead>
+                        <tbody>
+                            @foreach (var produit in produits)
+                            {
+                                <tr>
+                                    <td><strong>@produit.Nom</strong><br /><span class="small text-muted">@produit.CategorieLibelle</span></td>
+                                    <td>@produit.RestaurantNom</td>
+                                    <td>@Prix(produit.Prix)</td>
+                                    <td><span class="badge @(produit.IsAvailable ? "bg-success" : "bg-secondary")">@(produit.IsAvailable ? "Actif" : "Retiré")</span></td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-brand" @onclick="() => Modifier(produit)">Modifier</button>
+                                        @if (produit.IsAvailable)
+                                        {
+                                            <button class="btn btn-sm btn-outline-danger" @onclick="() => RetirerAsync(produit.Id)">Retirer</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (produits.Count == 0)
+                    {
+                        <div class="empty-state small"><p>Aucun produit à afficher.</p></div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private bool chargement = true;
+    private bool envoi;
+    private bool estAdmin;
+    private string? erreur;
+    private int? produitId;
+    private string filtreRestaurantId = string.Empty;
+    private IReadOnlyList<RestaurantDto> restaurants = [];
+    private IReadOnlyList<CategorieDto> categories = [];
+    private IReadOnlyList<ProduitDto> produits = [];
+    private ProduitCreateDto formulaire = new() { TempsPreparationMinutes = 15 };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        estAdmin = auth.User.IsInRole("Admin");
+        var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        try
+        {
+            var restaurantsTask = Api.GetRestaurantsAsync(new RestaurantQueryDto(null, null, null, 1, 100));
+            var categoriesTask = Api.GetCategoriesAsync();
+            await Task.WhenAll(restaurantsTask, categoriesTask);
+            restaurants = (await restaurantsTask).Items;
+            if (!estAdmin)
+                restaurants = restaurants.Where(r => r.ManagerId == userId).ToList();
+            categories = await categoriesTask;
+            if (restaurants.Count > 0)
+                formulaire.RestaurantId = restaurants[0].Id;
+            if (categories.Count > 0)
+                formulaire.CategorieId = categories[0].Id;
+            await ChargerAsync();
+        }
+        catch (ApiException)
+        {
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task ChargerAsync()
+    {
+        int? filtre = int.TryParse(filtreRestaurantId, out var valeur) ? valeur : null;
+        var resultat = await Api.GetProduitsAsync(new ProduitQueryDto(null, null, filtre, null, null, null, null, 1, 100));
+        if (!estAdmin)
+        {
+            var ids = restaurants.Select(r => r.Id).ToHashSet();
+            produits = resultat.Items.Where(p => ids.Contains(p.RestaurantId)).ToList();
+        }
+        else
+        {
+            produits = resultat.Items;
+        }
+    }
+
+    private void Modifier(ProduitDto produit)
+    {
+        produitId = produit.Id;
+        formulaire = new ProduitCreateDto
+        {
+            Nom = produit.Nom,
+            Description = produit.Description,
+            Prix = produit.Prix,
+            ImageUrl = produit.ImageUrl,
+            IsAvailable = produit.IsAvailable,
+            TempsPreparationMinutes = produit.TempsPreparationMinutes,
+            RestaurantId = produit.RestaurantId,
+            CategorieId = produit.CategorieId
+        };
+        erreur = null;
+    }
+
+    private void Nouveau()
+    {
+        produitId = null;
+        formulaire = new ProduitCreateDto
+        {
+            TempsPreparationMinutes = 15,
+            RestaurantId = restaurants.FirstOrDefault()?.Id ?? 0,
+            CategorieId = categories.FirstOrDefault()?.Id ?? 0
+        };
+        erreur = null;
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        envoi = true;
+        erreur = null;
+        try
+        {
+            if (produitId is null)
+            {
+                await Api.CreateProduitAsync(formulaire);
+            }
+            else
+            {
+                var update = new ProduitUpdateDto
+                {
+                    Nom = formulaire.Nom,
+                    Description = formulaire.Description,
+                    Prix = formulaire.Prix,
+                    ImageUrl = formulaire.ImageUrl,
+                    IsAvailable = formulaire.IsAvailable,
+                    TempsPreparationMinutes = formulaire.TempsPreparationMinutes,
+                    RestaurantId = formulaire.RestaurantId,
+                    CategorieId = formulaire.CategorieId
+                };
+                await Api.UpdateProduitAsync(produitId.Value, update);
+            }
+            Nouveau();
+            await ChargerAsync();
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+        finally
+        {
+            envoi = false;
+        }
+    }
+
+    private async Task RetirerAsync(int id)
+    {
+        erreur = null;
+        try
+        {
+            await Api.DeactivateProduitAsync(id);
+            await ChargerAsync();
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+    }
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+}

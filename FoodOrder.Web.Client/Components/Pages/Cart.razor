@@ -1,0 +1,103 @@
+@page "/cart"
+@using System.Globalization
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Client,RestaurantManager,Admin")]
+@inject CartService Panier
+
+<PageTitle>Panier — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Votre sélection</span>
+        <h1>Panier</h1>
+        <p>@Panier.Count article(s) · @Panier.Total.ToString("0.00", CultureInfo.GetCultureInfo("fr-TN")) DT</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement du panier…</div>
+    }
+    else if (articles.Count == 0)
+    {
+        <div class="empty-state">
+            <h2>Votre panier est vide</h2>
+            <p>Parcourez nos restaurants et ajoutez vos plats préférés.</p>
+            <a class="btn btn-brand" href="restaurants">Découvrir les restaurants</a>
+        </div>
+    }
+    else
+    {
+        <div class="cart-layout">
+            <div class="cart-items">
+                <div class="cart-restaurant">
+                    <strong>@Panier.RestaurantNom</strong>
+                    <span class="small text-muted">Tous les plats proviennent du même restaurant</span>
+                </div>
+                @foreach (var item in articles)
+                {
+                    <article class="cart-item">
+                        <img src="@(string.IsNullOrWhiteSpace(item.Produit.ImageUrl) ? ImageFallback : item.Produit.ImageUrl)" alt="@item.Produit.Nom" />
+                        <div class="cart-item-info">
+                            <a href="produit/@item.Produit.Id" class="fw-semibold">@item.Produit.Nom</a>
+                            <div class="small text-muted">@item.Produit.CategorieLibelle</div>
+                            <strong class="price-tag">@Prix(item.Produit.Prix)</strong>
+                        </div>
+                        <div class="quantity-picker">
+                            <button class="btn btn-outline-brand btn-sm" @onclick="() => UpdateAsync(item.Produit.Id, item.Quantite - 1)">−</button>
+                            <span>@item.Quantite</span>
+                            <button class="btn btn-outline-brand btn-sm" @onclick="() => UpdateAsync(item.Produit.Id, item.Quantite + 1)">+</button>
+                        </div>
+                        <strong class="cart-line-total">@Prix(item.SousTotal)</strong>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => SupprimerAsync(item.Produit.Id)">Retirer</button>
+                    </article>
+                }
+            </div>
+            <aside class="cart-summary">
+                <h2>Récapitulatif</h2>
+                <div class="summary-line"><span>Sous-total</span><strong>@Prix(Panier.Total)</strong></div>
+                <div class="summary-line summary-total"><span>Total</span><strong>@Prix(Panier.Total)</strong></div>
+                <a class="btn btn-brand w-100 mt-3" href="checkout">Passer commande</a>
+                <button class="btn btn-outline-danger w-100 mt-2" @onclick="ViderAsync">Vider le panier</button>
+            </aside>
+        </div>
+    }
+</section>
+
+@code {
+    private const string ImageFallback = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600";
+    private bool chargement = true;
+    private IReadOnlyList<CartItem> articles = [];
+
+    protected override async Task OnInitializedAsync() => await ChargerAsync();
+
+    private async Task ChargerAsync()
+    {
+        chargement = true;
+        articles = await Panier.GetItemsAsync();
+        chargement = false;
+    }
+
+    private async Task UpdateAsync(int produitId, int quantite)
+    {
+        await Panier.UpdateQuantityAsync(produitId, quantite);
+        await ChargerAsync();
+    }
+
+    private async Task SupprimerAsync(int produitId)
+    {
+        await Panier.RemoveAsync(produitId);
+        await ChargerAsync();
+    }
+
+    private async Task ViderAsync()
+    {
+        await Panier.ClearAsync();
+        await ChargerAsync();
+    }
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+}

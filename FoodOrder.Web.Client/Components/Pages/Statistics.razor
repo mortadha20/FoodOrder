@@ -1,0 +1,83 @@
+@page "/admin/statistics"
+@using FoodOrder.Shared
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject IApiClient Api
+
+<PageTitle>Statistiques — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Analytique</span>
+        <h1>Statistiques de la plateforme</h1>
+        <p>Répartition des commandes et indicateurs clés.</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement des statistiques…</div>
+    }
+    else if (stats is null)
+    {
+        <div class="alert alert-warning">Statistiques indisponibles.</div>
+    }
+    else
+    {
+        <div class="stat-grid">
+            <div class="stat-card"><span>Restaurants</span><strong>@stats.Restaurants</strong></div>
+            <div class="stat-card"><span>Produits</span><strong>@stats.Produits</strong></div>
+            <div class="stat-card"><span>Commandes</span><strong>@stats.Commandes</strong></div>
+            <div class="stat-card"><span>Utilisateurs</span><strong>@stats.Utilisateurs</strong></div>
+            <div class="stat-card stat-card-accent"><span>Chiffre d'affaires</span><strong>@Prix(stats.ChiffreAffaires)</strong></div>
+        </div>
+
+        <div class="form-card mt-4">
+            <h2>Commandes par statut</h2>
+            @if (stats.CommandesParStatut.Count == 0)
+            {
+                <p class="text-muted">Aucune commande enregistrée.</p>
+            }
+            else
+            {
+                @foreach (var ligne in stats.CommandesParStatut)
+                {
+                    <div class="stat-bar-row">
+                        <div class="d-flex justify-content-between"><span>@ligne.Statut</span><strong>@ligne.Nombre</strong></div>
+                        <div class="stat-bar"><div style="width: @Pourcentage(ligne.Nombre)%"></div></div>
+                    </div>
+                }
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private bool chargement = true;
+    private PlatformStatsDto? stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            stats = await Api.GetPlatformStatsAsync();
+        }
+        catch (ApiException)
+        {
+            stats = null;
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private int Pourcentage(int nombre)
+    {
+        var total = stats?.CommandesParStatut.Sum(s => s.Nombre) ?? 0;
+        return total == 0 ? 0 : (int)Math.Round(nombre * 100.0 / total);
+    }
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+}

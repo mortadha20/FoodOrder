@@ -1,0 +1,133 @@
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Services
+@inject IApiClient Api
+
+<div class="order-list">
+    @foreach (var commande in Commandes)
+    {
+        <article class="order-row">
+            <div class="order-row-head">
+                <div>
+                    <a class="fw-semibold" href="commande/@commande.Id">Commande #@commande.Id</a>
+                    <div class="small text-muted">@commande.DateCommande.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
+                </div>
+                <span class="status-badge status-@commande.Statut.ToString().ToLowerInvariant()">@commande.Statut</span>
+            </div>
+            <div class="order-row-body">
+                <div><span class="text-muted small">Restaurant</span><br />@commande.RestaurantNom</div>
+                @if (ShowCustomer)
+                {
+                    <div><span class="text-muted small">Client</span><br />@commande.ClientNom</div>
+                }
+                <div><span class="text-muted small">Articles</span><br />@commande.Lignes.Sum(l => l.Quantite)</div>
+                <div><span class="text-muted small">Total</span><br /><strong>@Prix(commande.MontantTotal)</strong></div>
+            </div>
+            <div class="order-row-actions">
+                <a class="btn btn-sm btn-outline-brand" href="commande/@commande.Id">Détails</a>
+                @if (ShowActions && !commande.Statut.EstFinal())
+                {
+                    var suivants = commande.Statut.Suivants().ToList();
+                    if (suivants.Count > 0)
+                    {
+                        <select class="form-select form-select-sm w-auto" @bind="statutsChoisis[commande.Id]">
+                            @foreach (var statut in suivants)
+                            {
+                                <option value="@statut">@statut</option>
+                            }
+                        </select>
+                        <button class="btn btn-sm btn-brand" disabled="@(busy == commande.Id)"
+                                @onclick="() => ChangerStatutAsync(commande)">
+                            @(busy == commande.Id ? "..." : "Valider")
+                        </button>
+                    }
+                }
+                @if (ShowClientCancel && commande.Statut.PeutEtreAnnuleeParClient())
+                {
+                    <button class="btn btn-sm btn-outline-danger" disabled="@(busy == commande.Id)"
+                            @onclick="() => AnnulerAsync(commande)">Annuler</button>
+                }
+            </div>
+            @if (erreur is not null && commandeIdErreur == commande.Id)
+            {
+                <div class="small text-danger mt-2">@erreur</div>
+            }
+        </article>
+    }
+</div>
+
+@code {
+    private readonly Dictionary<int, StatutCommande> statutsChoisis = [];
+    private int? busy;
+    private int? commandeIdErreur;
+    private string? erreur;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<CommandeDto> Commandes { get; set; } = [];
+
+    [Parameter]
+    public bool ShowActions { get; set; }
+
+    [Parameter]
+    public bool ShowCustomer { get; set; }
+
+    [Parameter]
+    public bool ShowClientCancel { get; set; }
+
+    [Parameter]
+    public EventCallback<CommandeDto> OnChanged { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        foreach (var commande in Commandes)
+        {
+            var suivants = commande.Statut.Suivants().ToList();
+            if (suivants.Count > 0 && !statutsChoisis.ContainsKey(commande.Id))
+                statutsChoisis[commande.Id] = suivants[0];
+        }
+    }
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+
+    private async Task ChangerStatutAsync(CommandeDto commande)
+    {
+        var statut = statutsChoisis.TryGetValue(commande.Id, out var choisi)
+            ? choisi
+            : commande.Statut.Suivants().First();
+        busy = commande.Id;
+        erreur = null;
+        try
+        {
+            await Api.UpdateStatutAsync(commande.Id, statut);
+            await OnChanged.InvokeAsync(commande);
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+            commandeIdErreur = commande.Id;
+        }
+        finally
+        {
+            busy = null;
+        }
+    }
+
+    private async Task AnnulerAsync(CommandeDto commande)
+    {
+        busy = commande.Id;
+        erreur = null;
+        try
+        {
+            await Api.CancelCommandeAsync(commande.Id);
+            await OnChanged.InvokeAsync(commande);
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+            commandeIdErreur = commande.Id;
+        }
+        finally
+        {
+            busy = null;
+        }
+    }
+}

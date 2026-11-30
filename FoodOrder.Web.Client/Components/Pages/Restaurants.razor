@@ -1,0 +1,147 @@
+@page "/restaurants"
+@using FoodOrder.Shared
+@inject IApiClient Api
+
+<PageTitle>Restaurants — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Annuaire gourmand</span>
+        <h1>Tous les restaurants</h1>
+        <p>Plus de 10 tables tunisiennes à portée de clic, du couscous traditionnel au street food.</p>
+    </div>
+</header>
+
+<section class="section container">
+    <div class="filter-bar">
+        <input class="form-control" placeholder="Rechercher un restaurant ou une spécialité…" @bind="recherche" @bind:event="oninput" @onkeydown="RechercherClavierAsync" />
+        <select class="form-select" @bind="ville">
+            <option value="">Toutes les villes</option>
+            @foreach (var v in villes)
+            {
+                <option value="@v">@v</option>
+            }
+        </select>
+        <select class="form-select" @bind="tri">
+            <option value="nom">Nom (A-Z)</option>
+            <option value="note">Mieux notés</option>
+            <option value="produits">Plus de choix</option>
+        </select>
+        <button class="btn btn-brand" @onclick="ChargerAsync">Filtrer</button>
+    </div>
+
+    @if (chargement)
+    {
+        <div class="text-muted my-4">Chargement…</div>
+    }
+    else if (resultat is null || resultat.Items.Count == 0)
+    {
+        <div class="empty-state">
+            <h2>Aucun restaurant trouvé</h2>
+            <p>Essayez une autre recherche ou une autre ville.</p>
+            <button class="btn btn-outline-brand" @onclick="ReinitialiserAsync">Réinitialiser les filtres</button>
+        </div>
+    }
+    else
+    {
+        <div class="restaurant-grid mt-4">
+            @foreach (var restaurant in resultat.Items)
+            {
+                <a class="restaurant-card" href="restaurant/@restaurant.Id">
+                    <img src="@(string.IsNullOrWhiteSpace(restaurant.ImageUrl) ? ImageFallback : restaurant.ImageUrl)" alt="@restaurant.Nom" loading="lazy" />
+                    <div class="restaurant-card-body">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <h3>@restaurant.Nom</h3>
+                            <span class="rating">@restaurant.NombreProduits plats</span>
+                        </div>
+                        <p class="small text-muted mb-2">@restaurant.Ville · depuis @restaurant.DateCreation.ToString("dd/MM/yyyy")</p>
+                        <p class="small">@Tronquer(restaurant.Description)</p>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="small text-muted">@restaurant.NombreProduits plats</span>
+                            <span class="btn btn-brand btn-sm">Découvrir</span>
+                        </div>
+                    </div>
+                </a>
+            }
+        </div>
+
+        @if (resultat.TotalPages > 1)
+        {
+            <nav class="pagination-wrap" aria-label="Pagination">
+                <button class="btn btn-outline-brand btn-sm" disabled="@(page <= 1)" @onclick="() => AllerPageAsync(page - 1)">Précédent</button>
+                <span class="small mx-3">Page @(page) sur @resultat.TotalPages · @resultat.TotalCount restaurants</span>
+                <button class="btn btn-outline-brand btn-sm" disabled="@(page >= resultat.TotalPages)" @onclick="() => AllerPageAsync(page + 1)">Suivant</button>
+            </nav>
+        }
+    }
+</section>
+
+@code {
+    private const string ImageFallback = "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800";
+    private string recherche = string.Empty;
+    private string ville = string.Empty;
+    private string tri = "nom";
+    private int page = 1;
+    private bool chargement = true;
+    private PagedResult<RestaurantDto>? resultat;
+    private IReadOnlyList<string> villes = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var tous = await Api.GetRestaurantsAsync(new RestaurantQueryDto(null, null, null, 1, 100));
+            villes = tous.Items.Select(r => r.Ville).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
+            await ChargerAsync();
+        }
+        catch (ApiException)
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task ChargerAsync()
+    {
+        page = 1;
+        chargement = true;
+        try
+        {
+            resultat = await Api.GetRestaurantsAsync(new RestaurantQueryDto(recherche, ville, tri, page, 9));
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task AllerPageAsync(int nouvellePage)
+    {
+        page = nouvellePage;
+        chargement = true;
+        try
+        {
+            resultat = await Api.GetRestaurantsAsync(new RestaurantQueryDto(recherche, ville, tri, page, 9));
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task ReinitialiserAsync()
+    {
+        recherche = string.Empty;
+        ville = string.Empty;
+        tri = "nom";
+        await ChargerAsync();
+    }
+
+    private async Task RechercherClavierAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+            await ChargerAsync();
+    }
+
+    private static string Tronquer(string? texte) =>
+        string.IsNullOrWhiteSpace(texte) ? string.Empty : texte.Length <= 110 ? texte : texte[..110] + "…";
+}

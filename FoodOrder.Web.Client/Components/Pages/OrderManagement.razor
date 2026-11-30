@@ -1,0 +1,96 @@
+@page "/manager/orders"
+@page "/manager/history"
+@page "/admin/orders"
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "RestaurantManager,Admin")]
+@inject IApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Gestion des commandes — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Suivi des commandes</span>
+        <h1>@Titre</h1>
+        <p>@(estHistorique ? "Consultez les commandes terminées ou annulées." : "Acceptez, préparez et suivez les commandes jusqu'à la livraison.")</p>
+    </div>
+</header>
+
+<section class="section container">
+    <div class="filter-bar mb-4">
+        <select class="form-select" @bind="statutFiltre">
+            <option value="">Tous les statuts</option>
+            @foreach (var statut in Enum.GetValues<StatutCommande>())
+            {
+                <option value="@statut">@statut</option>
+            }
+        </select>
+        <button class="btn btn-outline-brand" @onclick="ChargerAsync">Filtrer</button>
+        <button class="btn btn-brand" @onclick="ChargerAsync">Actualiser</button>
+    </div>
+
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement des commandes…</div>
+    }
+    else if (commandesFiltrees.Count == 0)
+    {
+        <div class="empty-state"><h2>Aucune commande</h2><p>Modifiez le filtre ou revenez plus tard.</p></div>
+    }
+    else
+    {
+        <OrderList Commandes="commandesFiltrees" ShowActions="@(!estHistorique)" ShowCustomer="true" OnChanged="ChargerAsync" />
+    }
+</section>
+
+@code {
+    private bool chargement = true;
+    private bool estAdmin;
+    private bool estHistorique;
+    private string statutFiltre = string.Empty;
+    private IReadOnlyList<CommandeDto> commandes = [];
+
+    private string Titre => estHistorique ? "Historique des commandes" : "Commandes à gérer";
+    private IReadOnlyList<CommandeDto> commandesFiltrees => commandes
+        .Where(c => string.IsNullOrEmpty(statutFiltre) || c.Statut.ToString() == statutFiltre)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        estAdmin = Navigation.Uri.Contains("/admin/", StringComparison.OrdinalIgnoreCase);
+        estHistorique = Navigation.Uri.Contains("/history", StringComparison.OrdinalIgnoreCase);
+        await ChargerAsync();
+    }
+
+    private async Task ChargerAsync()
+    {
+        chargement = true;
+        try
+        {
+            if (estAdmin)
+            {
+                StatutCommande? statut = Enum.TryParse<StatutCommande>(statutFiltre, out var valeur) ? valeur : null;
+                var resultat = await Api.GetAllCommandesAsync(new CommandeQueryDto(statut, null, null, null, 1, 100));
+                commandes = resultat.Items;
+            }
+            else
+            {
+                commandes = await Api.GetRestaurantCommandesAsync();
+                if (estHistorique)
+                    commandes = commandes.Where(c => c.Statut.EstFinal()).ToList();
+                else
+                    commandes = commandes.Where(c => !c.Statut.EstFinal()).ToList();
+            }
+        }
+        catch (ApiException)
+        {
+            commandes = [];
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+}

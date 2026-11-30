@@ -1,0 +1,223 @@
+@page "/manager/restaurants"
+@page "/admin/restaurants"
+@using System.Security.Claims
+@using FoodOrder.Shared
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "RestaurantManager,Admin")]
+@inject IApiClient Api
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Gestion des restaurants — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Administration</span>
+        <h1>Gestion des restaurants</h1>
+        <p>@(estAdmin ? "Pilotez l'ensemble des établissements partenaires." : "Gérez les informations de votre établissement.")</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement des restaurants…</div>
+    }
+    else
+    {
+        <div class="management-layout">
+            <div class="form-card">
+                <h2>@(restaurantId is null ? "Nouveau restaurant" : "Modifier le restaurant")</h2>
+                <EditForm Model="formulaire" OnValidSubmit="EnregistrerAsync">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger small" />
+                    <div class="mb-3">
+                        <label class="form-label" for="nom">Nom</label>
+                        <InputText id="nom" class="form-control" @bind-Value="formulaire.Nom" />
+                        <ValidationMessage For="() => formulaire.Nom" class="text-danger small" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="description">Description</label>
+                        <InputTextArea id="description" rows="3" class="form-control" @bind-Value="formulaire.Description" />
+                        <ValidationMessage For="() => formulaire.Description" class="text-danger small" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="adresse">Adresse</label>
+                        <InputText id="adresse" class="form-control" @bind-Value="formulaire.Adresse" />
+                        <ValidationMessage For="() => formulaire.Adresse" class="text-danger small" />
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="ville">Ville</label>
+                            <InputText id="ville" class="form-control" @bind-Value="formulaire.Ville" />
+                            <ValidationMessage For="() => formulaire.Ville" class="text-danger small" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="telephone">Téléphone</label>
+                            <InputText id="telephone" class="form-control" @bind-Value="formulaire.Telephone" />
+                            <ValidationMessage For="() => formulaire.Telephone" class="text-danger small" />
+                        </div>
+                    </div>
+                    <div class="mb-3 mt-3">
+                        <label class="form-label" for="image">URL de l'image</label>
+                        <InputText id="image" class="form-control" @bind-Value="formulaire.ImageUrl" />
+                        <ValidationMessage For="() => formulaire.ImageUrl" class="text-danger small" />
+                    </div>
+                    @if (restaurantId is not null)
+                    {
+                        <div class="form-check mb-3">
+                            <InputCheckbox id="actif" class="form-check-input" @bind-Value="formulaire.IsActive" />
+                            <label class="form-check-label" for="actif">Restaurant ouvert</label>
+                        </div>
+                    }
+                    @if (erreur is not null)
+                    {
+                        <div class="alert alert-danger py-2">@erreur</div>
+                    }
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-brand" disabled="@(envoi)">@(envoi ? "Enregistrement…" : "Enregistrer")</button>
+                        @if (restaurantId is not null)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" @onclick="Nouveau">Nouveau</button>
+                        }
+                    </div>
+                </EditForm>
+            </div>
+
+            <div class="table-responsive admin-table">
+                <table class="table align-middle">
+                    <thead><tr><th>Restaurant</th><th>Ville</th><th>Responsable</th><th>Plats</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        @foreach (var restaurant in restaurants)
+                        {
+                            <tr>
+                                <td><strong>@restaurant.Nom</strong><br /><span class="small text-muted">@restaurant.Adresse</span></td>
+                                <td>@restaurant.Ville</td>
+                                <td>@restaurant.ManagerNom</td>
+                                <td>@restaurant.NombreProduits</td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-brand" @onclick="() => Modifier(restaurant)">Modifier</button>
+                                    @if (estAdmin && restaurant.IsActive)
+                                    {
+                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DesactiverAsync(restaurant.Id)">Désactiver</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (restaurants.Count == 0)
+                {
+                    <div class="empty-state small"><p>Aucun restaurant à afficher.</p></div>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private bool chargement = true;
+    private bool envoi;
+    private bool estAdmin;
+    private string? erreur;
+    private int? restaurantId;
+    private IReadOnlyList<RestaurantDto> restaurants = [];
+    private RestaurantUpdateDto formulaire = new() { IsActive = true };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        estAdmin = auth.User.IsInRole("Admin");
+        var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        try
+        {
+            var resultat = await Api.GetRestaurantsAsync(new RestaurantQueryDto(null, null, null, 1, 100));
+            restaurants = estAdmin
+                ? resultat.Items
+                : resultat.Items.Where(r => r.ManagerId == userId).ToList();
+        }
+        catch (ApiException)
+        {
+            restaurants = [];
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private void Modifier(RestaurantDto restaurant)
+    {
+        restaurantId = restaurant.Id;
+        formulaire = new RestaurantUpdateDto
+        {
+            Nom = restaurant.Nom,
+            Description = restaurant.Description,
+            Adresse = restaurant.Adresse,
+            Ville = restaurant.Ville,
+            Telephone = restaurant.Telephone,
+            ImageUrl = restaurant.ImageUrl,
+            IsActive = restaurant.IsActive
+        };
+        erreur = null;
+    }
+
+    private void Nouveau()
+    {
+        restaurantId = null;
+        formulaire = new RestaurantUpdateDto { IsActive = true };
+        erreur = null;
+    }
+
+    private async Task EnregistrerAsync()
+    {
+        envoi = true;
+        erreur = null;
+        try
+        {
+            if (restaurantId is null)
+            {
+                await Api.CreateRestaurantAsync(new RestaurantCreateDto
+                {
+                    Nom = formulaire.Nom,
+                    Description = formulaire.Description,
+                    Adresse = formulaire.Adresse,
+                    Ville = formulaire.Ville,
+                    Telephone = formulaire.Telephone,
+                    ImageUrl = formulaire.ImageUrl
+                });
+            }
+            else
+            {
+                await Api.UpdateRestaurantAsync(restaurantId.Value, formulaire);
+            }
+            Nouveau();
+            var resultat = await Api.GetRestaurantsAsync(new RestaurantQueryDto(null, null, null, 1, 100));
+            var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            restaurants = estAdmin ? resultat.Items : resultat.Items.Where(r => r.ManagerId == userId).ToList();
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+        finally
+        {
+            envoi = false;
+        }
+    }
+
+    private async Task DesactiverAsync(int id)
+    {
+        erreur = null;
+        try
+        {
+            await Api.DeactivateRestaurantAsync(id);
+            var resultat = await Api.GetRestaurantsAsync(new RestaurantQueryDto(null, null, null, 1, 100));
+            restaurants = resultat.Items;
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+    }
+}

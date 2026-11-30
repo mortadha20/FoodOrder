@@ -1,0 +1,79 @@
+@page "/admin/dashboard"
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject IApiClient Api
+
+<PageTitle>Administration — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Administration de la plateforme</span>
+        <h1>Tableau de bord global</h1>
+        <p>Vue d'ensemble des restaurants, utilisateurs, produits et commandes.</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement des statistiques…</div>
+    }
+    else
+    {
+        <div class="stat-grid">
+            <div class="stat-card"><span>Restaurants</span><strong>@(stats?.Restaurants ?? 0)</strong></div>
+            <div class="stat-card"><span>Produits</span><strong>@(stats?.Produits ?? 0)</strong></div>
+            <div class="stat-card"><span>Commandes</span><strong>@(stats?.Commandes ?? 0)</strong></div>
+            <div class="stat-card"><span>Utilisateurs</span><strong>@(stats?.Utilisateurs ?? 0)</strong></div>
+            <div class="stat-card stat-card-accent"><span>Chiffre d'affaires</span><strong>@Prix(stats?.ChiffreAffaires ?? 0)</strong></div>
+        </div>
+
+        <div class="quick-links mt-4">
+            <a class="btn btn-brand" href="admin/users">Gérer les utilisateurs</a>
+            <a class="btn btn-outline-brand" href="admin/restaurants">Restaurants</a>
+            <a class="btn btn-outline-brand" href="admin/categories">Catégories</a>
+            <a class="btn btn-outline-brand" href="admin/products">Produits</a>
+            <a class="btn btn-outline-brand" href="admin/orders">Commandes</a>
+            <a class="btn btn-outline-brand" href="admin/statistics">Statistiques détaillées</a>
+        </div>
+
+        <div class="section-head mt-5">
+            <div><span class="eyebrow">Activité récente</span><h2>Dernières commandes</h2></div>
+            <a class="btn btn-outline-brand" href="admin/orders">Tout voir</a>
+        </div>
+        <OrderList Commandes="commandes.Take(5).ToList()" ShowActions="true" ShowCustomer="true" OnChanged="ChargerAsync" />
+    }
+</section>
+
+@code {
+    private bool chargement = true;
+    private PlatformStatsDto? stats;
+    private IReadOnlyList<CommandeDto> commandes = [];
+
+    protected override async Task OnInitializedAsync() => await ChargerAsync();
+
+    private async Task ChargerAsync()
+    {
+        chargement = true;
+        try
+        {
+            var statsTask = Api.GetPlatformStatsAsync();
+            var commandesTask = Api.GetAllCommandesAsync(new CommandeQueryDto(null, null, null, null, 1, 5));
+            await Task.WhenAll(statsTask, commandesTask);
+            stats = await statsTask;
+            commandes = (await commandesTask).Items;
+        }
+        catch (ApiException)
+        {
+            commandes = [];
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+}

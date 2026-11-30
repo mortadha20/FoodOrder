@@ -1,0 +1,83 @@
+@page "/manager/dashboard"
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "RestaurantManager")]
+@inject IApiClient Api
+
+<PageTitle>Tableau de bord restaurant — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Espace restaurateur</span>
+        <h1>Tableau de bord</h1>
+        <p>@(stats?.RestaurantNom ?? "Votre restaurant") · pilotez vos commandes en temps réel.</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement du tableau de bord…</div>
+    }
+    else
+    {
+        <div class="stat-grid">
+            <div class="stat-card"><span>Commandes en attente</span><strong>@(stats?.CommandesEnAttente ?? 0)</strong></div>
+            <div class="stat-card"><span>Total commandes</span><strong>@(stats?.Commandes ?? 0)</strong></div>
+            <div class="stat-card"><span>Produits actifs</span><strong>@(stats?.Produits ?? 0)</strong></div>
+            <div class="stat-card"><span>Chiffre d'affaires</span><strong>@Prix(stats?.ChiffreAffaires ?? 0)</strong></div>
+        </div>
+
+        <div class="quick-links mt-4">
+            <a class="btn btn-brand" href="manager/orders">Traiter les commandes</a>
+            <a class="btn btn-outline-brand" href="manager/products">Gérer les produits</a>
+            <a class="btn btn-outline-brand" href="manager/restaurants">Mon restaurant</a>
+            <a class="btn btn-outline-brand" href="manager/history">Historique</a>
+        </div>
+
+        <div class="section-head mt-5">
+            <div><span class="eyebrow">À traiter</span><h2>Commandes reçues</h2></div>
+            <a class="btn btn-outline-brand" href="manager/orders">Tout voir</a>
+        </div>
+        @if (commandes.Count == 0)
+        {
+            <div class="empty-state"><h2>Aucune commande en cours</h2><p>Les nouvelles commandes apparaîtront ici.</p></div>
+        }
+        else
+        {
+            <OrderList Commandes="commandes.Take(5).ToList()" ShowActions="true" ShowCustomer="true" OnChanged="ChargerAsync" />
+        }
+    }
+</section>
+
+@code {
+    private bool chargement = true;
+    private RestaurantStatsDto? stats;
+    private IReadOnlyList<CommandeDto> commandes = [];
+
+    protected override async Task OnInitializedAsync() => await ChargerAsync();
+
+    private async Task ChargerAsync()
+    {
+        chargement = true;
+        try
+        {
+            var statsTask = Api.GetRestaurantStatsAsync();
+            var commandesTask = Api.GetRestaurantCommandesAsync();
+            await Task.WhenAll(statsTask, commandesTask);
+            stats = await statsTask;
+            commandes = await commandesTask;
+        }
+        catch (ApiException)
+        {
+            commandes = [];
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+}

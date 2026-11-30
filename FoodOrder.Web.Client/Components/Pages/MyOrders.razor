@@ -1,0 +1,59 @@
+@page "/my-orders"
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Client,RestaurantManager,Admin")]
+@inject IApiClient Api
+
+<PageTitle>Mes commandes — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Historique</span>
+        <h1>Mes commandes</h1>
+        <p>Suivez l'avancement de vos commandes et annulez celles qui sont encore en attente.</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement des commandes…</div>
+    }
+    else if (commandes.Count == 0)
+    {
+        <div class="empty-state">
+            <h2>Aucune commande</h2>
+            <p>Votre première commande n'attend que vous.</p>
+            <a class="btn btn-brand" href="restaurants">Trouver un restaurant</a>
+        </div>
+    }
+    else
+    {
+        <OrderList Commandes="commandes" ShowClientCancel="true" OnChanged="ChargerAsync" />
+    }
+</section>
+
+@code {
+    private bool chargement = true;
+    private IReadOnlyList<CommandeDto> commandes = [];
+
+    protected override async Task OnInitializedAsync() => await ChargerAsync();
+
+    private async Task ChargerAsync()
+    {
+        chargement = true;
+        try
+        {
+            commandes = await Api.GetMyCommandesAsync();
+        }
+        catch (ApiException)
+        {
+            commandes = [];
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+}
