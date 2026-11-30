@@ -31,10 +31,10 @@ public static class Affichage
 
     public static string StatutPaiement(StatutPaiement statut) => statut switch
     {
-        StatutPaiement.EnAttente => "En attente",
-        StatutPaiement.Reussi => "Réussi",
-        StatutPaiement.Echoue => "Échoué",
-        StatutPaiement.Rembourse => "Remboursé",
+        FoodOrder.Shared.StatutPaiement.EnAttente => "En attente",
+        FoodOrder.Shared.StatutPaiement.Reussi => "Réussi",
+        FoodOrder.Shared.StatutPaiement.Echoue => "Échoué",
+        FoodOrder.Shared.StatutPaiement.Rembourse => "Remboursé",
         _ => statut.ToString()
     };
 }

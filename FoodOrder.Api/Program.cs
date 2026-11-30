@@ -3,6 +3,8 @@ using System.Text;
 using System.Threading.RateLimiting;
 using FoodOrder.Api.Data;
 using FoodOrder.Api.Data.Entities;
+using FoodOrder.Api.Mapping;
+using FoodOrder.Api.Repositories;
 using FoodOrder.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
@@ -92,6 +94,15 @@ builder.Services.AddScoped<ICommandeService, CommandeService>();
 builder.Services.AddScoped<IPaiementService, PaiementService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+
+// Repositories — couche d'accès aux données (MVC)
+builder.Services.AddScoped<IRestaurantRepository, RestaurantRepository>();
+builder.Services.AddScoped<IProduitRepository, ProduitRepository>();
+builder.Services.AddScoped<ICategorieRepository, CategorieRepository>();
+builder.Services.AddScoped<ICommandeRepository, CommandeRepository>();
+builder.Services.AddScoped<IPaiementRepository, PaiementRepository>();
+builder.Services.AddScoped<IUtilisateurRepository, UtilisateurRepository>();
+builder.Services.AddScoped<IStatistiqueRepository, StatistiqueRepository>();
 
 builder.Services.AddValidation();
 builder.Services.AddControllers();

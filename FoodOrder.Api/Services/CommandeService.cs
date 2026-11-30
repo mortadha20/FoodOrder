@@ -1,19 +1,17 @@
-using FoodOrder.Api.Data;
 using FoodOrder.Api.Data.Entities;
+using FoodOrder.Api.Mapping;
+using FoodOrder.Api.Repositories;
 using FoodOrder.Shared;
-using Microsoft.EntityFrameworkCore;
 
 namespace FoodOrder.Api.Services;
 
-public sealed class CommandeService(FoodOrderDbContext db, ICurrentUser currentUser) : ICommandeService
+public sealed class CommandeService(ICommandeRepository repository, ICurrentUser currentUser) : ICommandeService
 {
     public async Task<CommandeDto> CreateAsync(CommandeCreateDto dto, CancellationToken ct = default)
     {
         var utilisateurId = currentUser.UserId ?? throw new ForbiddenException();
 
-        var restaurant = await db.Restaurants
-            .AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == dto.RestaurantId, ct)
+        var restaurant = await repository.GetRestaurantAsync(dto.RestaurantId, ct)
             ?? throw new NotFoundException("Restaurant introuvable.");
         if (!restaurant.IsActive)
             throw new ConflictException("Ce restaurant est actuellement fermé.");
@@ -27,10 +25,7 @@ public sealed class CommandeService(FoodOrderDbContext db, ICurrentUser currentU
             throw new ConflictException("La commande doit contenir au moins un produit avec une quantité positive.");
 
         var ids = lignesGroupees.Select(l => l.ProduitId).ToList();
-        var produits = await db.Produits
-            .AsNoTracking()
-            .Where(p => ids.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, ct);
+        var produits = await repository.GetProduitsByIdsAsync(ids, ct);
 
         var lignes = new List<LigneCommande>();
         foreach (var ligne in lignesGroupees)
@@ -69,27 +64,25 @@ public sealed class CommandeService(FoodOrderDbContext db, ICurrentUser currentU
             Lignes = lignes
         };
 
-        db.Commandes.Add(commande);
-        await db.SaveChangesAsync(ct);
-        return Mapping.ToDto(await ChargerAsync(commande.Id, ct));
+        await repository.AddAsync(commande, ct);
+        var created = await repository.GetByIdAsync(commande.Id, ct)
+            ?? throw new NotFoundException("Commande introuvable après création.");
+        return EntityMapping.ToDto(created);
     }
 
     public async Task<IReadOnlyList<CommandeDto>> GetMineAsync(CancellationToken ct = default)
     {
         var utilisateurId = currentUser.UserId ?? throw new ForbiddenException();
-        return await CommandesQuery()
-            .Where(c => c.UtilisateurId == utilisateurId)
-            .OrderByDescending(c => c.DateCommande)
-            .Select(c => Mapping.ToDto(c))
-            .ToListAsync(ct);
+        var commandes = await repository.GetByUtilisateurAsync(utilisateurId, ct);
+        return commandes.Select(EntityMapping.ToDto).ToList();
     }
 
     public async Task<CommandeDto> GetByIdAsync(int id, CancellationToken ct = default)
     {
-        var commande = await CommandesQuery().FirstOrDefaultAsync(c => c.Id == id, ct)
+        var commande = await repository.GetByIdAsync(id, ct)
             ?? throw new NotFoundException("Commande introuvable.");
         VerifierLecture(commande);
-        return Mapping.ToDto(commande);
+        return EntityMapping.ToDto(commande);
     }
 
     public async Task<PagedResult<CommandeDto>> GetAllAsync(CommandeQueryDto query, CancellationToken ct = default)
@@ -97,41 +90,22 @@ public sealed class CommandeService(FoodOrderDbContext db, ICurrentUser currentU
         if (!currentUser.IsInRole("Admin"))
             throw new ForbiddenException("Cette liste est réservée aux administrateurs.");
 
-        var commandes = CommandesQuery();
-        if (query.Statut is { } statut)
-            commandes = commandes.Where(c => c.Statut == statut);
-        if (query.RestaurantId is { } restaurantId)
-            commandes = commandes.Where(c => c.RestaurantId == restaurantId);
-        if (query.DateFrom is { } from)
-            commandes = commandes.Where(c => c.DateCommande >= from);
-        if (query.DateTo is { } to)
-            commandes = commandes.Where(c => c.DateCommande <= to);
-
-        commandes = commandes.OrderByDescending(c => c.DateCommande);
-        var total = await commandes.CountAsync(ct);
-        var items = await commandes
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
-            .ToListAsync(ct);
-
-        return new PagedResult<CommandeDto>(items.Select(Mapping.ToDto).ToArray(), query.Page, query.PageSize, total);
+        var (items, total) = await repository.GetPagedAsync(query, ct);
+        return new PagedResult<CommandeDto>(items.Select(EntityMapping.ToDto).ToArray(), query.Page, query.PageSize, total);
     }
 
     public async Task<IReadOnlyList<CommandeDto>> GetForRestaurantAsync(CancellationToken ct = default)
     {
-        var commandes = CommandesQuery();
-        if (!currentUser.IsInRole("Admin"))
-        {
-            var utilisateurId = currentUser.UserId ?? throw new ForbiddenException();
-            commandes = commandes.Where(c => c.Restaurant.ManagerId == utilisateurId);
-        }
-        return await commandes.OrderByDescending(c => c.DateCommande)
-            .Select(c => Mapping.ToDto(c)).ToListAsync(ct);
+        var isAdmin = currentUser.IsInRole("Admin");
+        var utilisateurId = isAdmin ? null : currentUser.UserId ?? throw new ForbiddenException();
+        var commandes = await repository.GetForRestaurantAsync(utilisateurId, isAdmin, ct);
+        return commandes.Select(EntityMapping.ToDto).ToList();
     }
 
     public async Task<CommandeDto> UpdateStatutAsync(int id, CommandeStatutUpdateDto dto, CancellationToken ct = default)
     {
-        var commande = await ChargerAsync(id, ct, noTracking: false);
+        var commande = await repository.GetByIdAsync(id, ct, noTracking: false)
+            ?? throw new NotFoundException("Commande introuvable.");
         VerifierGestion(commande);
 
         if (commande.Statut.EstFinal())
@@ -145,13 +119,16 @@ public sealed class CommandeService(FoodOrderDbContext db, ICurrentUser currentU
         if (dto.Statut is StatutCommande.Refusee or StatutCommande.Annulee && commande.Paiement is { StatutPaiement: StatutPaiement.Reussi })
             commande.Paiement.StatutPaiement = StatutPaiement.Rembourse;
 
-        await db.SaveChangesAsync(ct);
-        return Mapping.ToDto(await ChargerAsync(id, ct));
+        await repository.SaveChangesAsync(ct);
+        var updated = await repository.GetByIdAsync(id, ct)
+            ?? throw new NotFoundException("Commande introuvable après mise à jour.");
+        return EntityMapping.ToDto(updated);
     }
 
     public async Task<CommandeDto> CancelAsync(int id, CancellationToken ct = default)
     {
-        var commande = await ChargerAsync(id, ct, noTracking: false);
+        var commande = await repository.GetByIdAsync(id, ct, noTracking: false)
+            ?? throw new NotFoundException("Commande introuvable.");
         var utilisateurId = currentUser.UserId ?? throw new ForbiddenException();
         var estClientProprietaire = commande.UtilisateurId == utilisateurId;
 
@@ -170,50 +147,17 @@ public sealed class CommandeService(FoodOrderDbContext db, ICurrentUser currentU
         if (commande.Paiement is { StatutPaiement: StatutPaiement.Reussi })
             commande.Paiement.StatutPaiement = StatutPaiement.Rembourse;
 
-        await db.SaveChangesAsync(ct);
-        return Mapping.ToDto(await ChargerAsync(id, ct));
+        await repository.SaveChangesAsync(ct);
+        var updated = await repository.GetByIdAsync(id, ct)
+            ?? throw new NotFoundException("Commande introuvable après annulation.");
+        return EntityMapping.ToDto(updated);
     }
 
     public async Task<RestaurantStatsDto> GetRestaurantStatsAsync(CancellationToken ct = default)
     {
         var utilisateurId = currentUser.UserId ?? throw new ForbiddenException();
-        var estAdmin = currentUser.IsInRole("Admin");
-        var query = db.Commandes.AsNoTracking()
-            .Include(c => c.Restaurant)
-            .AsQueryable();
-
-        if (!estAdmin)
-            query = query.Where(c => c.Restaurant.ManagerId == utilisateurId);
-
-        var commandes = await query.ToListAsync(ct);
-        var restaurantNom = commandes.FirstOrDefault()?.Restaurant.Nom ?? "Mes restaurants";
-
-        return new RestaurantStatsDto(
-            0,
-            restaurantNom,
-            await db.Produits.CountAsync(p => estAdmin || p.Restaurant.ManagerId == utilisateurId, ct),
-            commandes.Count,
-            commandes.Where(c => c.Statut is not (StatutCommande.Annulee or StatutCommande.Refusee)).Sum(c => c.MontantTotal),
-            commandes.Count(c => c.Statut == StatutCommande.EnAttente));
-    }
-
-    private IQueryable<Commande> CommandesQuery() => db.Commandes
-        .AsNoTracking()
-        .Include(c => c.Utilisateur)
-        .Include(c => c.Restaurant)
-        .Include(c => c.Lignes).ThenInclude(l => l.Produit)
-        .Include(c => c.Paiement);
-
-    private async Task<Commande> ChargerAsync(int id, CancellationToken ct, bool noTracking = true)
-    {
-        var query = noTracking ? CommandesQuery() : db.Commandes
-            .Include(c => c.Utilisateur)
-            .Include(c => c.Restaurant)
-            .Include(c => c.Lignes).ThenInclude(l => l.Produit)
-            .Include(c => c.Paiement);
-
-        return await query.FirstOrDefaultAsync(c => c.Id == id, ct)
-            ?? throw new NotFoundException("Commande introuvable.");
+        var isAdmin = currentUser.IsInRole("Admin");
+        return await repository.GetRestaurantStatsAsync(utilisateurId, isAdmin, ct);
     }
 
     private void VerifierLecture(Commande commande)

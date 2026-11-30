@@ -4,12 +4,16 @@ Plateforme de commande de repas en .NET 10 : API REST, Blazor WebAssembly, EF Co
 
 ## Structure
 
-- `FoodOrder.Api` : API REST, authentification, règles métier, persistance EF Core.
+- `FoodOrder.Api` : API REST organisée en MVC et couches métier/données :
+  - `Controllers` : endpoints HTTP et orchestration des réponses API.
+  - `Services` : règles métier et autorisations.
+  - `Repositories` : requêtes et écritures EF Core.
+  - `Data/Entities` : modèles persistés ; `Shared` fournit les DTO exposés par l'API.
 - `FoodOrder.Shared` : DTO, enums et règles partagées entre l'API et le client.
-- `FoodOrder.Web` : hôte Blazor Web App et assets statiques.
-- `FoodOrder.Web.Client` : application Interactive WebAssembly ; consomme uniquement l'API via `HttpClient`.
+- `FoodOrder.Web` : projet ASP.NET Core avec contrôleurs MVC, ViewModels et services d'accès à l'API.
+- `FoodOrder.Web.Client` : interface Blazor WebAssembly interactive ; consomme uniquement l'API via `HttpClient`.
 
-Le client Web n'accède jamais à `FoodOrderDbContext` ni aux entités EF.
+Le client Web n'accède jamais à `FoodOrderDbContext` ni aux entités EF. Les contrôleurs API ne contiennent pas l'accès direct aux données : ils délèguent aux services, qui utilisent les repositories.
 
 ## Prérequis
 
