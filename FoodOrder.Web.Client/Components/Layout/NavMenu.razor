@@ -1,7 +1,9 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using FoodOrder.Web.Client.Services
+@implements IDisposable
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider AuthenticationStateProvider
+@inject CartService Cart
 
 <header class="app-header">
     <nav class="navbar navbar-expand-lg app-nav">
@@ -14,22 +16,37 @@
             </button>
             <div class="collapse @(menuOpen ? "show" : "")" id="mainNav">
                 <div class="navbar-nav ms-auto align-items-lg-center gap-lg-3">
+                    <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Accueil</NavLink>
+                    <NavLink class="nav-link" href="/restaurants">Restaurants</NavLink>
+                    <NavLink class="nav-link" href="/menu">Menu</NavLink>
+                    <AuthorizeView Roles="Client">
+                        <Authorized>
+                            <NavLink class="nav-link nav-action-link" href="/cart" aria-label="@CartLabel">
+                                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M3 3h2l2.2 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 7H6" />
+                                    <circle cx="10" cy="20" r="1" />
+                                    <circle cx="18" cy="20" r="1" />
+                                </svg>
+                                <span>Panier</span>
+                                <span class="cart-count-badge" aria-hidden="true">@Cart.Count</span>
+                            </NavLink>
+                        </Authorized>
+                    </AuthorizeView>
                     <AuthorizeView>
                         <NotAuthorized>
-                            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Accueil</NavLink>
-                            <NavLink class="nav-link" href="/restaurants">Restaurants</NavLink>
-                            <NavLink class="nav-link" href="/menu">Menu</NavLink>
                             <a class="btn btn-outline-brand btn-sm ms-lg-2" href="@LoginUrl">Connexion</a>
                             <NavLink class="btn btn-brand btn-sm ms-lg-2" href="/register">Inscription</NavLink>
                         </NotAuthorized>
                         <Authorized>
+                            <NavLink class="nav-link nav-action-link" href="/profile">
+                                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="8" r="4" />
+                                    <path d="M5 21a7 7 0 0 1 14 0" />
+                                </svg>
+                                Mon profil
+                            </NavLink>
                             <AuthorizeView Roles="Client" Context="client">
-                                <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Accueil</NavLink>
-                                <NavLink class="nav-link" href="/restaurants">Restaurants</NavLink>
-                                <NavLink class="nav-link" href="/menu">Menu</NavLink>
-                                <NavLink class="nav-link" href="/cart">Panier</NavLink>
                                 <NavLink class="nav-link" href="/my-orders">Mes commandes</NavLink>
-                                <NavLink class="nav-link" href="/profile">Profil</NavLink>
                             </AuthorizeView>
                             <AuthorizeView Roles="RestaurantManager" Context="manager">
                                 <NavLink class="nav-link" href="/manager/dashboard">Tableau de bord</NavLink>
@@ -59,8 +76,21 @@
 @code {
     private bool menuOpen;
 
+    protected override async Task OnInitializedAsync()
+    {
+        Cart.Changed += OnCartChanged;
+        await Cart.GetItemsAsync();
+    }
+
     private string LoginUrl =>
         "/login?returnUrl=" + Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri));
+
+    private string CartLabel => $"Panier, {Cart.Count} article(s)";
+
+    private void OnCartChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     private async Task LogoutAsync()
     {
@@ -78,5 +108,10 @@
         }
         menuOpen = false;
         Navigation.NavigateTo("/");
+    }
+
+    public void Dispose()
+    {
+        Cart.Changed -= OnCartChanged;
     }
 }

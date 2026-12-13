@@ -1,9 +1,12 @@
 using FoodOrder.Api.Data.Entities;
 using FoodOrder.Shared;
 
-namespace FoodOrder.Api.Services;
+namespace FoodOrder.Api.Mapping;
 
-public static class Mapping
+/// <summary>
+/// Fournit les méthodes de mapping entre les entités du domaine et les DTOs partagés.
+/// </summary>
+public static class EntityMapping
 {
     public static RestaurantDto ToDto(Restaurant r) => new(
         r.Id, r.Nom, r.Description, r.Adresse, r.Ville, r.Telephone, r.ImageUrl,

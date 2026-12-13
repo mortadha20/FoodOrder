@@ -261,7 +261,7 @@ public sealed class ManagerController(IApiClient api) : Controller
     private async Task<ManagerProductsViewModel> ChargerProduitsAsync(
         int? edition,
         ProduitCreateDto? formulaire,
-        int? filtreRestaurantId)
+        int? filtreRestaurantId = null)
     {
         var modele = new ManagerProductsViewModel
         {

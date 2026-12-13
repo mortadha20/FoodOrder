@@ -18,7 +18,7 @@ public sealed class OrdersController(IApiClient api) : Controller
         catch (ApiException ex)
         {
             TempData["Erreur"] = ex.Message;
-            return View([]);
+            return View(Array.Empty<CommandeDto>());
         }
     }
 

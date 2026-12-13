@@ -1,55 +1,25 @@
-using FoodOrder.Api.Data;
 using FoodOrder.Api.Data.Entities;
+using FoodOrder.Api.Mapping;
+using FoodOrder.Api.Repositories;
 using FoodOrder.Shared;
-using Microsoft.EntityFrameworkCore;
 
 namespace FoodOrder.Api.Services;
 
-public sealed class ProduitService(FoodOrderDbContext db, ICurrentUser currentUser) : IProduitService
+public sealed class ProduitService(IProduitRepository repository, IRestaurantRepository restaurantRepository, ICurrentUser currentUser) : IProduitService
 {
     public async Task<PagedResult<ProduitDto>> GetAllAsync(ProduitQueryDto query, CancellationToken ct = default)
     {
         if (query.PrixMin is { } min && query.PrixMax is { } max && min > max)
             throw new ConflictException("La plage de prix est invalide.");
 
-        var produits = BaseQuery();
-
-        if (!currentUser.IsInRole("Admin"))
-            produits = produits.Where(p => p.Restaurant.IsActive);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-            produits = produits.Where(p => EF.Functions.Like(p.Nom, $"%{query.Search.Trim()}%"));
-        if (query.CategorieId is { } categorieId)
-            produits = produits.Where(p => p.CategorieId == categorieId);
-        if (query.RestaurantId is { } restaurantId)
-            produits = produits.Where(p => p.RestaurantId == restaurantId);
-        if (query.IsAvailable is { } disponible)
-            produits = produits.Where(p => p.IsAvailable == disponible);
-        if (query.PrixMin is { } prixMin)
-            produits = produits.Where(p => p.Prix >= prixMin);
-        if (query.PrixMax is { } prixMax)
-            produits = produits.Where(p => p.Prix <= prixMax);
-
-        produits = query.Sort?.ToLowerInvariant() switch
-        {
-            "prix-asc" => produits.OrderBy(p => p.Prix),
-            "prix-desc" => produits.OrderByDescending(p => p.Prix),
-            "nom" => produits.OrderBy(p => p.Nom),
-            _ => produits.OrderByDescending(p => p.Id)
-        };
-
-        var total = await produits.CountAsync(ct);
-        var items = await produits
-            .Skip((query.Page - 1) * query.PageSize)
-            .Take(query.PageSize)
-            .ToListAsync(ct);
-
-        return new PagedResult<ProduitDto>(items.Select(Mapping.ToDto).ToArray(), query.Page, query.PageSize, total);
+        var isAdmin = currentUser.IsInRole("Admin");
+        var (items, total) = await repository.GetPagedAsync(query, isAdmin, ct);
+        return new PagedResult<ProduitDto>(items.Select(EntityMapping.ToDto).ToArray(), query.Page, query.PageSize, total);
     }
 
     public async Task<ProduitDto?> GetByIdAsync(int id, CancellationToken ct = default)
     {
-        var produit = await BaseQuery().FirstOrDefaultAsync(p => p.Id == id, ct);
+        var produit = await repository.GetByIdAsync(id, ct);
         if (produit is null)
             return null;
 
@@ -59,16 +29,16 @@ public sealed class ProduitService(FoodOrderDbContext db, ICurrentUser currentUs
             && !(currentUser.IsInRole("RestaurantManager") && produit.Restaurant.ManagerId == currentUser.UserId))
             return null;
 
-        return Mapping.ToDto(produit);
+        return EntityMapping.ToDto(produit);
     }
 
     public async Task<ProduitDto> CreateAsync(ProduitCreateDto dto, CancellationToken ct = default)
     {
-        var restaurant = await db.Restaurants.FindAsync([dto.RestaurantId], ct)
+        var restaurant = await restaurantRepository.FindAsync(dto.RestaurantId, ct)
             ?? throw new NotFoundException("Restaurant introuvable.");
         VerifierAcces(restaurant);
 
-        if (!await db.Categories.AnyAsync(c => c.Id == dto.CategorieId, ct))
+        if (!await repository.CategorieExistsAsync(dto.CategorieId, ct))
             throw new NotFoundException("Catégorie introuvable.");
 
         var produit = new Produit
@@ -82,25 +52,24 @@ public sealed class ProduitService(FoodOrderDbContext db, ICurrentUser currentUs
             RestaurantId = dto.RestaurantId,
             CategorieId = dto.CategorieId
         };
-        db.Produits.Add(produit);
-        await db.SaveChangesAsync(ct);
-        return Mapping.ToDto(await ChargerAsync(produit.Id, ct));
+        await repository.AddAsync(produit, ct);
+        var created = await repository.GetByIdAsync(produit.Id, ct)
+            ?? throw new NotFoundException("Produit introuvable après création.");
+        return EntityMapping.ToDto(created);
     }
 
     public async Task<ProduitDto> UpdateAsync(int id, ProduitUpdateDto dto, CancellationToken ct = default)
     {
-        var produit = await db.Produits
-            .Include(p => p.Restaurant)
-            .FirstOrDefaultAsync(p => p.Id == id, ct)
+        var produit = await repository.GetByIdWithRestaurantAsync(id, ct)
             ?? throw new NotFoundException("Produit introuvable.");
         VerifierAcces(produit.Restaurant);
 
-        if (!await db.Categories.AnyAsync(c => c.Id == dto.CategorieId, ct))
+        if (!await repository.CategorieExistsAsync(dto.CategorieId, ct))
             throw new NotFoundException("Catégorie introuvable.");
 
         if (dto.RestaurantId != produit.RestaurantId)
         {
-            var nouveauRestaurant = await db.Restaurants.FindAsync([dto.RestaurantId], ct)
+            var nouveauRestaurant = await restaurantRepository.FindAsync(dto.RestaurantId, ct)
                 ?? throw new NotFoundException("Restaurant introuvable.");
             VerifierAcces(nouveauRestaurant);
         }
@@ -114,30 +83,22 @@ public sealed class ProduitService(FoodOrderDbContext db, ICurrentUser currentUs
         produit.RestaurantId = dto.RestaurantId;
         produit.CategorieId = dto.CategorieId;
 
-        await db.SaveChangesAsync(ct);
-        return Mapping.ToDto(await ChargerAsync(id, ct));
+        await repository.SaveChangesAsync(ct);
+        var updated = await repository.GetByIdAsync(id, ct)
+            ?? throw new NotFoundException("Produit introuvable après mise à jour.");
+        return EntityMapping.ToDto(updated);
     }
 
     public async Task<bool> DeactivateAsync(int id, CancellationToken ct = default)
     {
-        var produit = await db.Produits
-            .Include(p => p.Restaurant)
-            .FirstOrDefaultAsync(p => p.Id == id, ct);
+        var produit = await repository.GetByIdWithRestaurantAsync(id, ct);
         if (produit is null)
             return false;
         VerifierAcces(produit.Restaurant);
         produit.IsAvailable = false;
-        await db.SaveChangesAsync(ct);
+        await repository.SaveChangesAsync(ct);
         return true;
     }
-
-    private IQueryable<Produit> BaseQuery() => db.Produits
-        .AsNoTracking()
-        .Include(p => p.Restaurant)
-        .Include(p => p.Categorie);
-
-    private async Task<Produit> ChargerAsync(int id, CancellationToken ct) =>
-        await BaseQuery().FirstAsync(p => p.Id == id, ct);
 
     private void VerifierAcces(Restaurant restaurant)
     {

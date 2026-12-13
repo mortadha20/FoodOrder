@@ -1,9 +1,12 @@
+using FoodOrder.Web.Client.Components;
 using FoodOrder.Web.Client.Services;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
+builder.RootComponents.Add<Routes>("#app");
+builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.RootComponents.Add<FoodOrder.Web.Client.Components.Routes>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");

@@ -1,6 +1,11 @@
 namespace FoodOrder.Web.Services;
 
-public sealed class ApiException(int statusCode, string message) : Exception(message)
+public sealed class ApiException : Exception
 {
-    public int StatusCode { get; } = statusCode;
+    public ApiException(int statusCode, string message) : base(message)
+    {
+        StatusCode = statusCode;
+    }
+
+    public int StatusCode { get; }
 }

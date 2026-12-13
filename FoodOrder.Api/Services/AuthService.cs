@@ -2,8 +2,8 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using FoodOrder.Api.Data;
 using FoodOrder.Api.Data.Entities;
+using FoodOrder.Api.Repositories;
 using FoodOrder.Shared;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +15,8 @@ namespace FoodOrder.Api.Services;
 public sealed class AuthService(
     UserManager<Utilisateur> userManager,
     SignInManager<Utilisateur> signInManager,
-    FoodOrderDbContext db,
+    IUtilisateurRepository utilisateurRepository,
+    IStatistiqueRepository statistiqueRepository,
     ICurrentUser currentUser,
     IOptions<JwtSettings> jwtOptions) : IAuthService
 {
@@ -71,9 +72,7 @@ public sealed class AuthService(
     public async Task<AuthResponseDto> RefreshAsync(string refreshToken)
     {
         var empreinte = Hacher(refreshToken);
-        var enregistrement = await db.RefreshTokens
-            .Include(r => r.Utilisateur)
-            .SingleOrDefaultAsync(r => r.TokenHash == empreinte);
+        var enregistrement = await utilisateurRepository.GetRefreshTokenWithUserAsync(empreinte);
 
         if (enregistrement is null)
             throw new UnauthorizedException("Refresh token invalide.");
@@ -85,18 +84,18 @@ public sealed class AuthService(
             throw new UnauthorizedException("Ce compte est désactivé.");
 
         enregistrement.DateRevocation = DateTime.UtcNow;
-        await db.SaveChangesAsync();
+        await utilisateurRepository.SaveChangesAsync();
         return await EmettreJetonsAsync(enregistrement.Utilisateur);
     }
 
     public async Task DeconnexionAsync(string refreshToken)
     {
         var empreinte = Hacher(refreshToken);
-        var enregistrement = await db.RefreshTokens.SingleOrDefaultAsync(r => r.TokenHash == empreinte);
+        var enregistrement = await utilisateurRepository.GetRefreshTokenAsync(empreinte);
         if (enregistrement is { DateRevocation: null })
         {
             enregistrement.DateRevocation = DateTime.UtcNow;
-            await db.SaveChangesAsync();
+            await utilisateurRepository.SaveChangesAsync();
         }
     }
 
@@ -160,8 +159,7 @@ public sealed class AuthService(
         var ajout = await userManager.AddToRoleAsync(utilisateur, role);
         if (!ajout.Succeeded)
             throw new ConflictException(string.Join(" ; ", ajout.Errors.Select(e => e.Description)));
-
-        await RevoquerRefreshTokensAsync(utilisateurId);
+        await utilisateurRepository.RevoquerRefreshTokensAsync(utilisateurId);
         return await VersDtoAsync(utilisateur);
     }
 
@@ -182,42 +180,12 @@ public sealed class AuthService(
         if (!resultat.Succeeded)
             throw new ConflictException(string.Join(" ; ", resultat.Errors.Select(e => e.Description)));
         if (!isActive)
-            await RevoquerRefreshTokensAsync(utilisateurId);
+            await utilisateurRepository.RevoquerRefreshTokensAsync(utilisateurId);
         return await VersDtoAsync(utilisateur);
     }
 
     public async Task<PlatformStatsDto> GetStatsAsync()
-    {
-        var restaurants = await db.Restaurants.CountAsync();
-        var produits = await db.Produits.CountAsync();
-        var commandes = await db.Commandes.CountAsync();
-        var utilisateurs = await db.Users.CountAsync();
-        // SQLite ne sait pas agréger les decimal : on calcule côté serveur après lecture.
-        var montants = await db.Commandes
-            .Where(c => c.Statut != StatutCommande.Annulee && c.Statut != StatutCommande.Refusee)
-            .Select(c => c.MontantTotal)
-            .ToListAsync();
-        var chiffre = montants.Sum();
-
-        var parStatut = await db.Commandes
-            .GroupBy(c => c.Statut)
-            .Select(g => new StatutCommandeCountDto(g.Key, g.Count()))
-            .ToListAsync();
-
-        return new PlatformStatsDto(restaurants, produits, commandes, utilisateurs, chiffre, parStatut);
-    }
-
-    private async Task RevoquerRefreshTokensAsync(string utilisateurId)
-    {
-        var maintenant = DateTime.UtcNow;
-        var tokens = await db.RefreshTokens
-            .Where(r => r.UtilisateurId == utilisateurId && r.DateRevocation == null)
-            .ToListAsync();
-        foreach (var token in tokens)
-            token.DateRevocation = maintenant;
-        if (tokens.Count > 0)
-            await db.SaveChangesAsync();
-    }
+        => await statistiqueRepository.GetPlatformStatsAsync();
 
     private async Task<AuthResponseDto> EmettreJetonsAsync(Utilisateur utilisateur)
     {
@@ -225,14 +193,13 @@ public sealed class AuthService(
         var maintenant = DateTime.UtcNow;
         var refreshToken = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
 
-        db.RefreshTokens.Add(new RefreshToken
+        await utilisateurRepository.AddRefreshTokenAsync(new RefreshToken
         {
             TokenHash = Hacher(refreshToken),
             UtilisateurId = utilisateur.Id,
             DateCreation = maintenant,
             DateExpiration = maintenant.AddDays(_jwt.RefreshTokenDays)
         });
-        await db.SaveChangesAsync();
 
         return new AuthResponseDto(
             GenererAccessToken(utilisateur, roles),
