@@ -12,12 +12,12 @@
 }
 else if (produit is null)
 {
-    <section class="section container"><div class="empty-state"><h2>Plat introuvable</h2><a class="btn btn-brand" href="menu">Retour au menu</a></div></section>
+    <section class="section container"><div class="empty-state"><h2>Plat introuvable</h2><a class="btn btn-brand" href="/menu">Retour au menu</a></div></section>
 }
 else
 {
     <section class="section container">
-        <a class="btn btn-sm btn-outline-brand mb-4" href="restaurant/@produit.RestaurantId">← Retour au restaurant</a>
+        <a class="btn btn-sm btn-outline-brand mb-4" href="/restaurant/@produit.RestaurantId">← Retour au restaurant</a>
         <div class="detail-grid">
             <div class="detail-image">
                 <img src="@(string.IsNullOrWhiteSpace(produit.ImageUrl) ? ImageFallback : produit.ImageUrl)" alt="@produit.Nom" />
@@ -32,7 +32,7 @@ else
                     <div><span class="text-muted small">Disponibilité</span><strong class="@(produit.IsAvailable ? "text-success" : "text-danger")">@(produit.IsAvailable ? "En stock" : "Indisponible")</strong></div>
                 </div>
 
-                <AuthorizeView Roles="Client,RestaurantManager,Admin">
+                <AuthorizeView Roles="Client">
                     <Authorized>
                         @if (produit.IsAvailable)
                         {
@@ -56,7 +56,7 @@ else
                     </Authorized>
                     <NotAuthorized>
                         <div class="alert alert-info mt-4">
-                            <a class="btn btn-brand" href="login?returnUrl=@Uri.EscapeDataString($"/produit/{Id}")">Connectez-vous</a> pour ajouter ce plat à votre panier.
+                            <a class="btn btn-brand" href="/login?returnUrl=@Uri.EscapeDataString($"/produit/{Id}")">Connectez-vous</a> pour ajouter ce plat à votre panier.
                         </div>
                     </NotAuthorized>
                 </AuthorizeView>

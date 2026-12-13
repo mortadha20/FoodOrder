@@ -7,7 +7,23 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.15" />
+  </ItemGroup>
+
+  <!--
+    Legacy MVC UI left in the repository for historical reference.
+    It never had Razor views and does not compile; the Blazor WASM client below is
+    the supported frontend and is served by this host.
+  -->
+  <ItemGroup>
+    <Compile Remove="Controllers\**;ViewModels\**;Services\**" />
+    <Content Remove="Controllers\**;ViewModels\**;Services\**" />
+    <None Remove="Controllers\**;ViewModels\**;Services\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FoodOrder.Shared\FoodOrder.Shared.csproj" />
+    <ProjectReference Include="..\FoodOrder.Web.Client\FoodOrder.Web.Client.csproj" />
   </ItemGroup>
 
 </Project>

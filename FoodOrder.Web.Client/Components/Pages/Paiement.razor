@@ -1,0 +1,173 @@
+@page "/paiement/{CommandeId:int}"
+@using System.ComponentModel.DataAnnotations
+@using FoodOrder.Shared
+@using FoodOrder.Web.Client.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Client,RestaurantManager,Admin")]
+@inject IApiClient Api
+
+<PageTitle>Paiement — FoodOrder</PageTitle>
+
+<header class="page-header">
+    <div class="container">
+        <span class="eyebrow">Paiement sécurisé · simulé</span>
+        <h1>Régler la commande</h1>
+        <p>Le montant est calculé par le serveur à partir des articles réellement commandés.</p>
+    </div>
+</header>
+
+<section class="section container">
+    @if (chargement)
+    {
+        <div class="text-muted">Chargement du paiement…</div>
+    }
+    else if (commande is null)
+    {
+        <div class="empty-state">
+            <h2>Commande introuvable</h2>
+            <a class="btn btn-brand" href="/my-orders">Mes commandes</a>
+        </div>
+    }
+    else
+    {
+        <div class="checkout-layout">
+            <div>
+                @if (paiement is not null)
+                {
+                    <div class="form-card text-center">
+                        <div class="payment-success" aria-hidden="true">✓</div>
+                        <h2>Paiement confirmé</h2>
+                        <p class="text-muted">Votre commande #@commande.Id a bien été réglée.</p>
+                        <div class="summary-line"><span>Montant</span><strong>@Prix(paiement.Montant)</strong></div>
+                        <div class="summary-line"><span>Méthode</span><strong>@paiement.MethodePaiement</strong></div>
+                        <div class="summary-line"><span>Référence</span><strong class="small">@paiement.ReferenceTransaction</strong></div>
+                        <a class="btn btn-brand w-100 mt-4" href="/commande/@commande.Id">Suivre ma commande</a>
+                    </div>
+                }
+                else
+                {
+                    <EditForm Model="formulaire" OnValidSubmit="PayerAsync">
+                        <DataAnnotationsValidator />
+                        <div class="form-card">
+                            <h2>Mode de paiement</h2>
+                            <div class="mb-3">
+                                <label class="form-label" for="methode">Choisissez une méthode</label>
+                                <InputSelect id="methode" class="form-select" @bind-Value="formulaire.MethodePaiement">
+                                    <option value="Carte bancaire simulée">Carte bancaire simulée</option>
+                                    <option value="Mobile money simulé">Mobile money simulé</option>
+                                    <option value="Espèces à la livraison">Espèces à la livraison</option>
+                                </InputSelect>
+                                <ValidationMessage For="() => formulaire.MethodePaiement" class="text-danger small" />
+                            </div>
+                            @if (!PeutPayer)
+                            {
+                                <div class="alert alert-warning py-2">
+                                    Cette commande n'est plus payable (statut : @commande.Statut). Payez-la dès sa création.
+                                </div>
+                            }
+                            @if (erreur is not null)
+                            {
+                                <div class="alert alert-danger py-2">@erreur</div>
+                            }
+                            <button class="btn btn-brand btn-lg w-100" disabled="@(envoi || !PeutPayer)">
+                                @(envoi ? "Paiement en cours…" : $"Payer {Prix(commande.MontantTotal)}")
+                            </button>
+                            <p class="small text-muted mt-3 mb-0">
+                                Aucun paiement réel n'est effectué : l'API simule la transaction et conserve une référence unique.
+                            </p>
+                        </div>
+                    </EditForm>
+                }
+            </div>
+
+            <aside class="cart-summary">
+                <h2>Commande #@commande.Id</h2>
+                <div class="small text-muted mb-3">@commande.RestaurantNom</div>
+                @foreach (var ligne in commande.Lignes)
+                {
+                    <div class="summary-line">
+                        <span>@ligne.Quantite × @ligne.ProduitNom</span>
+                        <strong>@Prix(ligne.SousTotal)</strong>
+                    </div>
+                }
+                <div class="summary-line summary-total"><span>Total</span><strong>@Prix(commande.MontantTotal)</strong></div>
+                <div class="summary-line"><span>Livraison</span><strong>@commande.AdresseLivraison</strong></div>
+            </aside>
+        </div>
+    }
+</section>
+
+@code {
+    private bool chargement = true;
+    private bool envoi;
+    private string? erreur;
+    private CommandeDto? commande;
+    private PaiementDto? paiement;
+    private PaiementCreateDto formulaire = new();
+
+    [Parameter]
+    public int CommandeId { get; set; }
+
+    private bool PeutPayer => commande is not null
+        && commande.Statut is StatutCommande.EnAttente or StatutCommande.Acceptee;
+
+    protected override async Task OnInitializedAsync()
+    {
+        formulaire.CommandeId = CommandeId;
+        try
+        {
+            commande = await Api.GetCommandeAsync(CommandeId);
+            try
+            {
+                paiement = await Api.GetPaiementAsync(CommandeId);
+            }
+            catch (ApiException ex) when (ex.StatusCode == 404)
+            {
+                paiement = null;
+            }
+        }
+        catch (ApiException)
+        {
+            commande = null;
+        }
+        finally
+        {
+            chargement = false;
+        }
+    }
+
+    private async Task PayerAsync()
+    {
+        if (commande is null)
+            return;
+
+        envoi = true;
+        erreur = null;
+        try
+        {
+            formulaire.CommandeId = commande.Id;
+            paiement = await Api.CreatePaiementAsync(formulaire);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 409)
+        {
+            try
+            {
+                paiement = await Api.GetPaiementAsync(commande.Id);
+            }
+            catch (ApiException)
+            {
+                erreur = ex.Message;
+            }
+        }
+        catch (ApiException ex)
+        {
+            erreur = ex.Message;
+        }
+        finally
+        {
+            envoi = false;
+        }
+    }
+
+    private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
+}

@@ -2,6 +2,7 @@ using FoodOrder.Api.Services;
 using FoodOrder.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.ComponentModel.DataAnnotations;
 
 namespace FoodOrder.Api.Controllers;
 
@@ -29,8 +30,8 @@ public class ProduitsController : ControllerBase
         [FromQuery] decimal? prixMax,
         [FromQuery] bool? isAvailable,
         [FromQuery] string? sort,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 12,
+        [FromQuery, Range(1, 100)] int page = 1,
+        [FromQuery, Range(1, 100)] int pageSize = 12,
         CancellationToken ct = default)
     {
         var query = new ProduitQueryDto(search, categorieId, restaurantId, prixMin, prixMax, isAvailable, sort, page, pageSize);

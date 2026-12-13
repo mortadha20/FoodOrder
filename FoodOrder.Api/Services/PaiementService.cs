@@ -20,21 +20,33 @@ public sealed class PaiementService(FoodOrderDbContext db, ICurrentUser currentU
             throw new ForbiddenException("Vous ne pouvez payer que vos propres commandes.");
         if (commande.Paiement is not null)
             throw new ConflictException("Un paiement existe déjà pour cette commande.");
-        if (commande.Statut is StatutCommande.Annulee or StatutCommande.Refusee)
-            throw new ConflictException("Cette commande est annulée ou refusée.");
+        if (commande.Statut is not (StatutCommande.EnAttente or StatutCommande.Acceptee))
+            throw new ConflictException("Cette commande ne peut plus être payée.");
+
+        var methode = dto.MethodePaiement?.Trim();
+        if (string.IsNullOrWhiteSpace(methode))
+            throw new ConflictException("La méthode de paiement est obligatoire.");
 
         var paiement = new Paiement
         {
             CommandeId = commande.Id,
             Montant = commande.MontantTotal,
-            MethodePaiement = dto.MethodePaiement.Trim(),
+            MethodePaiement = methode,
             StatutPaiement = StatutPaiement.Reussi,
             DatePaiement = DateTime.UtcNow,
             ReferenceTransaction = $"SIM-{Guid.NewGuid():N}"[..22]
         };
 
         db.Paiements.Add(paiement);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Index unique sur CommandeId : deux paiements concurrents → 409 et non 500.
+            throw new ConflictException("Un paiement existe déjà pour cette commande.");
+        }
         return Mapping.ToDto(paiement)!;
     }
 

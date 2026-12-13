@@ -70,6 +70,7 @@ namespace FoodOrder.Api.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Statut")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");

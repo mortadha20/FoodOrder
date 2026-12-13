@@ -13,8 +13,8 @@
             <h1>La meilleure table, <em>chez vous.</em></h1>
             <p>Découvrez des restaurants tunisiens, composez votre menu et suivez votre commande en temps réel. Une expérience simple, rapide et gourmande.</p>
             <div class="d-flex flex-wrap gap-3 mt-4">
-                <a class="btn btn-brand btn-lg" href="restaurants">Explorer les restaurants</a>
-                <a class="btn btn-outline-light btn-lg" href="menu">Voir le menu</a>
+                <a class="btn btn-brand btn-lg" href="/restaurants">Explorer les restaurants</a>
+                <a class="btn btn-outline-light btn-lg" href="/menu">Voir le menu</a>
             </div>
             <div class="hero-stats">
                 <div><strong>@(chargement ? "…" : restaurantsTotal.ToString())</strong><span>restaurants partenaires</span></div>
@@ -38,7 +38,7 @@
             <span class="eyebrow">À la une</span>
             <h2>Restaurants à découvrir</h2>
         </div>
-        <a class="btn btn-outline-brand" href="restaurants">Tous les restaurants</a>
+        <a class="btn btn-outline-brand" href="/restaurants">Tous les restaurants</a>
     </div>
     @if (chargement)
     {
@@ -49,7 +49,7 @@
         <div class="restaurant-grid">
             @foreach (var restaurant in restaurants)
             {
-                <a class="restaurant-card" href="restaurant/@restaurant.Id">
+                <a class="restaurant-card" href="/restaurant/@restaurant.Id">
                     <img src="@(string.IsNullOrWhiteSpace(restaurant.ImageUrl) ? ImageFallback : restaurant.ImageUrl)" alt="@restaurant.Nom" loading="lazy" />
                     <div class="restaurant-card-body">
                         <h3>@restaurant.Nom</h3>
@@ -73,7 +73,7 @@
         <div class="category-grid">
             @foreach (var categorie in categories)
             {
-                <a class="category-card" href="menu?categorieId=@categorie.Id">
+                <a class="category-card" href="/menu?categorieId=@categorie.Id">
                     <img src="@(string.IsNullOrWhiteSpace(categorie.ImageUrl) ? ImageFallback : categorie.ImageUrl)" alt="@categorie.Libelle" loading="lazy" />
                     <span>@categorie.Libelle</span>
                 </a>
@@ -88,7 +88,7 @@
             <span class="eyebrow">Les plus aimés</span>
             <h2>Plats populaires</h2>
         </div>
-        <a class="btn btn-outline-brand" href="menu">Tout le menu</a>
+        <a class="btn btn-outline-brand" href="/menu">Tout le menu</a>
     </div>
     @if (chargement)
     {

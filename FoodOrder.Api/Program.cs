@@ -73,14 +73,19 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("EstAdmin", policy => policy.RequireRole("Admin"));
 });
 
+var authPermitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimit", 20);
 builder.Services.AddRateLimiter(options =>
 {
-    options.AddFixedWindowLimiter("auth", limiter =>
-    {
-        limiter.PermitLimit = 20;
-        limiter.Window = TimeSpan.FromMinutes(1);
-        limiter.QueueLimit = 0;
-    });
+    // Partition by client IP: one noisy caller cannot lock the whole platform out.
+    options.AddPolicy("auth", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "anonyme",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = authPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
@@ -95,6 +100,7 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
 builder.Services.AddValidation();
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer((document, _, _) =>
@@ -109,18 +115,33 @@ builder.Services.AddOpenApi(options =>
             In = ParameterLocation.Header,
             Description = "Jeton JWT obtenu via POST /api/auth/connexion"
         };
+        document.Info.Title = "FoodOrder API";
+        document.Info.Description = "API REST de commande et livraison de repas (ASP.NET Core 10).";
+        return Task.CompletedTask;
+    });
+    options.AddOperationTransformer((operation, context, _) =>
+    {
+        if (context.Description.ActionDescriptor is { } api)
+        {
+            var controller = api.RouteValues.TryGetValue("controller", out var c) ? c : null;
+            var action = api.RouteValues.TryGetValue("action", out var a) ? a : null;
+            if (!string.IsNullOrWhiteSpace(controller) && !string.IsNullOrWhiteSpace(action))
+                operation.OperationId = $"{controller}_{action}";
+            operation.Summary ??= api.DisplayName;
+        }
         return Task.CompletedTask;
     });
 });
 
 const string BlazorPolicy = "Blazor";
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:5117", "https://localhost:49162", "http://localhost:49163"];
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(BlazorPolicy, policy => policy
-        .WithOrigins("http://localhost:5117")
+        .WithOrigins(allowedOrigins)
         .AllowAnyHeader()
-        .AllowAnyMethod()
-        .AllowCredentials());
+        .AllowAnyMethod());
 });
 
 var app = builder.Build();
@@ -136,6 +157,7 @@ app.UseExceptionHandler(errorApp =>
             ConflictException => (StatusCodes.Status409Conflict, "Conflit metier"),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Acces refuse"),
             UnauthorizedException => (StatusCodes.Status401Unauthorized, "Authentification requise"),
+            DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Conflit de concurrence"),
             _ => (StatusCodes.Status500InternalServerError, "Erreur serveur")
         };
 
@@ -147,7 +169,15 @@ app.UseExceptionHandler(errorApp =>
     });
 });
 
-if (app.Environment.IsDevelopment())
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
+    context.Response.Headers.TryAdd("Referrer-Policy", "no-referrer");
+    await next();
+});
+
+if (builder.Configuration.GetValue("OpenApi:Enabled", true))
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
@@ -163,3 +193,5 @@ app.MapControllers();
 await DbSeeder.SeedAsync(app.Services);
 
 app.Run();
+
+public partial class Program;

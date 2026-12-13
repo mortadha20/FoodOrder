@@ -7,7 +7,10 @@ $suffix = [guid]::NewGuid().ToString("N").Substring(0, 8)
 $autreEmail = "autre-$suffix@foodorder.local"
 $verrouEmail = "verrou-$suffix@foodorder.local"
 $inexistantEmail = "inexistant-$suffix@foodorder.local"
+$intrusEmail = "intrus-$suffix@foodorder.local"
 $script:failures = 0
+$script:rateWaitDone = $false
+$script:rateTestActive = $false
 
 try {
     Invoke-WebRequest -Uri "$base/openapi/v1.json" -UseBasicParsing -TimeoutSec 5 | Out-Null
@@ -43,6 +46,12 @@ function Req {
     $short = $text
     if ($short.Length -gt 200) { $short = $short.Substring(0, 200) }
     [Console]::WriteLine("$Method $Path -> $status $short")
+    if ($status -eq 429 -and $Path -like '/api/auth/*' -and -not $script:rateWaitDone -and -not $script:rateTestActive) {
+        $script:rateWaitDone = $true
+        [Console]::WriteLine("429 recu : attente de 61s pour reinitialiser la fenetre de rate limiting...")
+        Start-Sleep -Seconds 61
+        return Req -Method $Method -Path $Path -Body $Body -Token $Token
+    }
     return @{ Status = $status; Body = $text }
 }
 
@@ -61,6 +70,11 @@ $a = $client.accessToken
 $m = $manager.accessToken
 $d = $admin.accessToken
 $oldRefresh = $client.refreshToken
+
+$intrusBody = "{`"nom`":`"Intrus`",`"prenom`":`"Test`",`"email`":`"$intrusEmail`",`"motDePasse`":`"Intrus123!`"}"
+$intrusResp = Req POST "/api/auth/inscription" $intrusBody $null
+Expect "inscription client intrus" $intrusResp 201
+$i = if ($intrusResp.Status -eq 201) { ($intrusResp.Body | ConvertFrom-Json).accessToken } else { $null }
 
 Expect "profil connecte" (Req GET "/api/auth/moi" $null $a) 200
 Expect "profil sans jeton" (Req GET "/api/auth/moi" $null $null) 401
@@ -122,13 +136,20 @@ if ($cmd.Status -eq 201) {
     $payBody = @{ commandeId = $cmdId; methodePaiement = "Carte bancaire simulee" } | ConvertTo-Json -Compress
     $pay = Req POST "/api/paiements" $payBody $a
     Expect "paiement" $pay 201
+    Expect "paiement en double" (Req POST "/api/paiements" $payBody $a) 409
+    Expect "paiement commande d'autrui" (Req POST "/api/paiements" $payBody $i) 403
     Expect "detail commande" (Req GET "/api/commandes/$cmdId" $null $a) 200
+    Expect "commande d'autrui (IDOR)" (Req GET "/api/commandes/$cmdId" $null $i) 403
     Expect "mes commandes" (Req GET "/api/commandes/moi" $null $a) 200
     Expect "commandes restaurant" (Req GET "/api/commandes/restaurant" $null $m) 200
     Expect "statistiques restaurant" (Req GET "/api/commandes/statistiques" $null $m) 200
     Expect "toutes commandes Admin" (Req GET "/api/commandes?page=1&pageSize=10" $null $d) 200
+    Expect "pagination invalide" (Req GET "/api/restaurants?page=0" $null $null) 400
     Expect "acceptation commande" (Req PUT "/api/commandes/$cmdId/statut" '{"statut":1}' $m) 200
     Expect "annulation apres acceptation" (Req POST "/api/commandes/$cmdId/annuler" $null $a) 409
+    Expect "produit d'un autre restaurant" (Req POST "/api/produits" '{"nom":"Interdit","prix":1,"tempsPreparationMinutes":10,"restaurantId":4,"categorieId":1}' $m) 403
+    Expect "admin auto-demotion" (Req PUT "/api/admin/utilisateurs/$($admin.utilisateur.id)/role" '{"role":"Client"}' $d) 409
+    Expect "admin auto-desactivation" (Req PUT "/api/admin/utilisateurs/$($admin.utilisateur.id)/activation" '{"isActive":false}' $d) 409
 }
 
 $cmd2 = Req POST "/api/commandes" '{"restaurantId":1,"adresseLivraison":"8 avenue Habib Bourguiba, Tunis","telephoneLivraison":"0021698765432","lignes":[{"produitId":2,"quantite":1}]}' $a
@@ -176,11 +197,13 @@ if ($SkipRateLimit) {
 } else {
     [Console]::WriteLine("Waiting 61s to reset rate-limit window...")
     Start-Sleep -Seconds 61
+    $script:rateTestActive = $true
     $limitHit = 0
     for ($i = 1; $i -le 21; $i++) {
         $r = Req POST "/api/auth/connexion" $inexistant $null
         if ($r.Status -eq 429) { $limitHit = $i }
     }
+    $script:rateTestActive = $false
     [Console]::WriteLine("RATE_LIMIT_HIT_AT=$limitHit")
     if ($limitHit -ne 21) { $script:failures++ }
     [Console]::WriteLine("Waiting 61s before exit to reset rate-limit window...")

@@ -31,17 +31,17 @@
         </div>
 
         <div class="quick-links mt-4">
-            <a class="btn btn-brand" href="admin/users">Gérer les utilisateurs</a>
-            <a class="btn btn-outline-brand" href="admin/restaurants">Restaurants</a>
-            <a class="btn btn-outline-brand" href="admin/categories">Catégories</a>
-            <a class="btn btn-outline-brand" href="admin/products">Produits</a>
-            <a class="btn btn-outline-brand" href="admin/orders">Commandes</a>
-            <a class="btn btn-outline-brand" href="admin/statistics">Statistiques détaillées</a>
+            <a class="btn btn-brand" href="/admin/users">Gérer les utilisateurs</a>
+            <a class="btn btn-outline-brand" href="/admin/restaurants">Restaurants</a>
+            <a class="btn btn-outline-brand" href="/admin/categories">Catégories</a>
+            <a class="btn btn-outline-brand" href="/admin/products">Produits</a>
+            <a class="btn btn-outline-brand" href="/admin/orders">Commandes</a>
+            <a class="btn btn-outline-brand" href="/admin/statistics">Statistiques détaillées</a>
         </div>
 
         <div class="section-head mt-5">
             <div><span class="eyebrow">Activité récente</span><h2>Dernières commandes</h2></div>
-            <a class="btn btn-outline-brand" href="admin/orders">Tout voir</a>
+            <a class="btn btn-outline-brand" href="/admin/orders">Tout voir</a>
         </div>
         <OrderList Commandes="commandes.Take(5).ToList()" ShowActions="true" ShowCustomer="true" OnChanged="ChargerAsync" />
     }

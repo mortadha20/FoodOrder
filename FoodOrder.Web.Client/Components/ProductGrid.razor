@@ -7,26 +7,28 @@
     @foreach (var produit in Produits)
     {
         <article class="product-card">
-            <a href="produit/@produit.Id" class="product-image-link">
-                <img src="@(string.IsNullOrWhiteSpace(produit.ImageUrl) ? ImageFallback : produit.ImageUrl)"
-                     alt="@produit.Nom" loading="lazy" />
-                @if (!produit.IsAvailable)
-                {
-                    <span class="badge bg-dark product-badge">Indisponible</span>
-                }
-            </a>
             <div class="product-body">
                 <div class="d-flex justify-content-between align-items-start gap-2">
-                    <div>
-                        <a class="product-title" href="produit/@produit.Id">@produit.Nom</a>
-                        <div class="product-meta">@produit.CategorieLibelle · @produit.RestaurantNom</div>
+                    <div class="d-flex align-items-start gap-3">
+                        <a href="/produit/@produit.Id" class="product-image-link">
+                            <img src="@(string.IsNullOrWhiteSpace(produit.ImageUrl) ? ImageFallback : produit.ImageUrl)"
+                                 alt="@produit.Nom" loading="lazy" />
+                            @if (!produit.IsAvailable)
+                            {
+                                <span class="badge bg-dark product-badge">Indisponible</span>
+                            }
+                        </a>
+                        <div>
+                            <a class="product-title" href="/produit/@produit.Id">@produit.Nom</a>
+                            <div class="product-meta">@produit.CategorieLibelle · @produit.RestaurantNom</div>
+                        </div>
                     </div>
                     <strong class="price-tag">@Prix(produit.Prix)</strong>
                 </div>
                 <p class="product-description">@tronquer(produit.Description)</p>
                 <div class="d-flex justify-content-between align-items-center mt-3">
                     <span class="small text-muted">@produit.TempsPreparationMinutes min</span>
-                    <AuthorizeView Roles="Client,RestaurantManager,Admin">
+                    <AuthorizeView Roles="Client">
                         <Authorized>
                             <button class="btn btn-brand btn-sm" disabled="@(!produit.IsAvailable || ajoutEnCours == produit.Id)"
                                     @onclick="() => AjouterAsync(produit)">
@@ -57,7 +59,7 @@
     public IReadOnlyList<ProduitDto> Produits { get; set; } = [];
 
     private string LoginUrl =>
-        "login?returnUrl=" + Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri));
+        "/login?returnUrl=" + Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri));
 
     private static string Prix(decimal valeur) => valeur.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-TN")) + " DT";
 

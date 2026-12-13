@@ -44,20 +44,30 @@ public sealed class JwtAuthenticationStateProvider(
     public async Task LogoutAsync()
     {
         var refreshToken = await storage.GetRefreshTokenAsync();
-        if (!string.IsNullOrWhiteSpace(refreshToken))
-        {
-            try
-            {
-                var client = httpClientFactory.CreateClient("FoodOrder.Api.Raw");
-                await client.PostAsJsonAsync("api/auth/deconnexion", new RefreshDto { RefreshToken = refreshToken });
-            }
-            catch (HttpRequestException)
-            {
-            }
-        }
 
+        // Passage immédiat en état anonyme : l'UI affiche Connexion/Inscription
+        // sans attendre la révocation serveur.
         await storage.ClearAsync();
         NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(Anonymous)));
+
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+        {
+            // Best-effort, en arrière-plan : un échec réseau ne doit pas bloquer le logout.
+            _ = RevokeRefreshTokenAsync(refreshToken);
+        }
+    }
+
+    private async Task RevokeRefreshTokenAsync(string refreshToken)
+    {
+        try
+        {
+            var client = httpClientFactory.CreateClient("FoodOrder.Api.Raw");
+            await client.PostAsJsonAsync("api/auth/deconnexion", new RefreshDto { RefreshToken = refreshToken });
+        }
+        catch
+        {
+            // La révocation serveur est best-effort : l'utilisateur local est déjà déconnecté.
+        }
     }
 
     public async Task MarkUserAsLoggedOutAsync()

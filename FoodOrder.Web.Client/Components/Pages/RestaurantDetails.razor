@@ -11,13 +11,13 @@
 }
 else if (restaurant is null)
 {
-    <section class="section container"><div class="empty-state"><h2>Restaurant introuvable</h2><a class="btn btn-brand" href="restaurants">Retour aux restaurants</a></div></section>
+    <section class="section container"><div class="empty-state"><h2>Restaurant introuvable</h2><a class="btn btn-brand" href="/restaurants">Retour aux restaurants</a></div></section>
 }
 else
 {
     <header class="restaurant-hero" style="background-image: linear-gradient(90deg, rgba(12,18,20,.88), rgba(12,18,20,.35)), url('@(string.IsNullOrWhiteSpace(restaurant.ImageUrl) ? ImageFallback : restaurant.ImageUrl)')">
         <div class="container py-5">
-            <a class="btn btn-sm btn-outline-light mb-3" href="restaurants">← Tous les restaurants</a>
+            <a class="btn btn-sm btn-outline-light mb-3" href="/restaurants">← Tous les restaurants</a>
             <span class="eyebrow">@restaurant.Ville · depuis @restaurant.DateCreation.ToString("dd/MM/yyyy")</span>
             <h1>@restaurant.Nom</h1>
             <p class="lead">@restaurant.Description</p>

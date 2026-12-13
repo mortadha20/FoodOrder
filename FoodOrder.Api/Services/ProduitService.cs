@@ -50,7 +50,16 @@ public sealed class ProduitService(FoodOrderDbContext db, ICurrentUser currentUs
     public async Task<ProduitDto?> GetByIdAsync(int id, CancellationToken ct = default)
     {
         var produit = await BaseQuery().FirstOrDefaultAsync(p => p.Id == id, ct);
-        return produit is null ? null : Mapping.ToDto(produit);
+        if (produit is null)
+            return null;
+
+        // Un produit d'un restaurant fermé reste visible pour l'admin et son gérant, pas pour le public.
+        if (!produit.Restaurant.IsActive
+            && !currentUser.IsInRole("Admin")
+            && !(currentUser.IsInRole("RestaurantManager") && produit.Restaurant.ManagerId == currentUser.UserId))
+            return null;
+
+        return Mapping.ToDto(produit);
     }
 
     public async Task<ProduitDto> CreateAsync(ProduitCreateDto dto, CancellationToken ct = default)

@@ -1,22 +1,14 @@
 @inherits LayoutComponentBase
 
-<CascadingAuthenticationState>
-    <div class="app-shell">
-        <NavMenu />
-        <main class="content-shell">
-            @Body
-        </main>
-        <footer class="app-footer">
-            <div class="container py-4 d-flex flex-wrap justify-content-between gap-2">
-                <span class="brand-mark">FoodOrder <span class="brand-accent">·</span> Tunisie</span>
-                <span class="text-muted small">Livraison rapide · Cuisine authentique · Paiement simulé sécurisé</span>
-            </div>
-        </footer>
-    </div>
-</CascadingAuthenticationState>
-
-<div id="blazor-error-ui" data-nosnippet>
-    Une erreur inattendue s'est produite.
-    <a href="" class="reload">Recharger</a>
-    <a class="dismiss">×</a>
+<div class="app-shell">
+    <NavMenu />
+    <main class="content-shell">
+        @Body
+    </main>
+    <footer class="app-footer">
+        <div class="container py-4 d-flex flex-wrap justify-content-between gap-2">
+            <span class="brand-mark">FoodOrder <span class="brand-accent">·</span> Tunisie</span>
+            <span class="text-muted small">Livraison rapide · Cuisine authentique · Paiement simulé sécurisé</span>
+        </div>
+    </footer>
 </div>

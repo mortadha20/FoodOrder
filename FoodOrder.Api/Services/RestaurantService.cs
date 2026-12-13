@@ -90,6 +90,7 @@ public sealed class RestaurantService(FoodOrderDbContext db, ICurrentUser curren
         if (restaurant is null)
             return false;
 
+        VerifierAcces(restaurant);
         restaurant.IsActive = false;
         await db.SaveChangesAsync(ct);
         return true;

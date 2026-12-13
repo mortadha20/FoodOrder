@@ -16,6 +16,7 @@ public sealed class AuthService(
     UserManager<Utilisateur> userManager,
     SignInManager<Utilisateur> signInManager,
     FoodOrderDbContext db,
+    ICurrentUser currentUser,
     IOptions<JwtSettings> jwtOptions) : IAuthService
 {
     private static readonly string[] RolesAutorises = ["Client", "RestaurantManager", "Admin"];
@@ -23,13 +24,14 @@ public sealed class AuthService(
 
     public async Task<AuthResponseDto> InscriptionAsync(InscriptionDto dto)
     {
-        if (await userManager.FindByEmailAsync(dto.Email) is not null)
+        var email = NormaliserEmail(dto.Email);
+        if (await userManager.FindByEmailAsync(email) is not null)
             throw new ConflictException("Un compte avec cet email existe déjà.");
 
         var utilisateur = new Utilisateur
         {
-            UserName = dto.Email,
-            Email = dto.Email,
+            UserName = email,
+            Email = email,
             Nom = dto.Nom.Trim(),
             Prenom = dto.Prenom.Trim(),
             DateInscription = DateTime.UtcNow,
@@ -48,7 +50,7 @@ public sealed class AuthService(
 
     public async Task<AuthResponseDto> ConnexionAsync(ConnexionDto dto)
     {
-        var utilisateur = await userManager.FindByEmailAsync(dto.Email);
+        var utilisateur = await userManager.FindByEmailAsync(dto.Email.Trim());
         if (utilisateur is null || !utilisateur.IsActive)
             throw new UnauthorizedException("Email ou mot de passe incorrect, ou compte désactivé.");
 
@@ -109,14 +111,15 @@ public sealed class AuthService(
     {
         var utilisateur = await userManager.FindByIdAsync(utilisateurId)
             ?? throw new UnauthorizedException("Utilisateur introuvable.");
-        var autre = await userManager.FindByEmailAsync(dto.Email);
+        var email = NormaliserEmail(dto.Email);
+        var autre = await userManager.FindByEmailAsync(email);
         if (autre is not null && autre.Id != utilisateurId)
             throw new ConflictException("Cet email est déjà utilisé.");
 
         utilisateur.Nom = dto.Nom.Trim();
         utilisateur.Prenom = dto.Prenom.Trim();
-        utilisateur.Email = dto.Email.Trim();
-        utilisateur.UserName = dto.Email.Trim();
+        utilisateur.Email = email;
+        utilisateur.UserName = email;
         var resultat = await userManager.UpdateAsync(utilisateur);
         if (!resultat.Succeeded)
             throw new ConflictException(string.Join(" ; ", resultat.Errors.Select(e => e.Description)));
@@ -141,9 +144,23 @@ public sealed class AuthService(
         var utilisateur = await userManager.FindByIdAsync(utilisateurId)
             ?? throw new NotFoundException($"Utilisateur {utilisateurId} introuvable.");
         var rolesActuels = await userManager.GetRolesAsync(utilisateur);
+
+        if (utilisateurId == currentUser.UserId && role != "Admin")
+            throw new ConflictException("Vous ne pouvez pas retirer votre propre rôle administrateur.");
+        if (rolesActuels.Contains("Admin") && role != "Admin" && await EstDernierAdminActifAsync(utilisateurId))
+            throw new ConflictException("Impossible de retirer le rôle du dernier administrateur actif.");
+
         if (rolesActuels.Count > 0)
-            await userManager.RemoveFromRolesAsync(utilisateur, rolesActuels);
-        await userManager.AddToRoleAsync(utilisateur, role);
+        {
+            var retrait = await userManager.RemoveFromRolesAsync(utilisateur, rolesActuels);
+            if (!retrait.Succeeded)
+                throw new ConflictException(string.Join(" ; ", retrait.Errors.Select(e => e.Description)));
+        }
+
+        var ajout = await userManager.AddToRoleAsync(utilisateur, role);
+        if (!ajout.Succeeded)
+            throw new ConflictException(string.Join(" ; ", ajout.Errors.Select(e => e.Description)));
+
         await RevoquerRefreshTokensAsync(utilisateurId);
         return await VersDtoAsync(utilisateur);
     }
@@ -152,8 +169,18 @@ public sealed class AuthService(
     {
         var utilisateur = await userManager.FindByIdAsync(utilisateurId)
             ?? throw new NotFoundException($"Utilisateur {utilisateurId} introuvable.");
+
+        if (!isActive && utilisateurId == currentUser.UserId)
+            throw new ConflictException("Vous ne pouvez pas désactiver votre propre compte.");
+        if (!isActive
+            && await userManager.IsInRoleAsync(utilisateur, "Admin")
+            && await EstDernierAdminActifAsync(utilisateurId))
+            throw new ConflictException("Impossible de désactiver le dernier administrateur actif.");
+
         utilisateur.IsActive = isActive;
-        await userManager.UpdateAsync(utilisateur);
+        var resultat = await userManager.UpdateAsync(utilisateur);
+        if (!resultat.Succeeded)
+            throw new ConflictException(string.Join(" ; ", resultat.Errors.Select(e => e.Description)));
         if (!isActive)
             await RevoquerRefreshTokensAsync(utilisateurId);
         return await VersDtoAsync(utilisateur);
@@ -165,9 +192,12 @@ public sealed class AuthService(
         var produits = await db.Produits.CountAsync();
         var commandes = await db.Commandes.CountAsync();
         var utilisateurs = await db.Users.CountAsync();
-        var chiffre = await db.Commandes
+        // SQLite ne sait pas agréger les decimal : on calcule côté serveur après lecture.
+        var montants = await db.Commandes
             .Where(c => c.Statut != StatutCommande.Annulee && c.Statut != StatutCommande.Refusee)
-            .SumAsync(c => c.MontantTotal);
+            .Select(c => c.MontantTotal)
+            .ToListAsync();
+        var chiffre = montants.Sum();
 
         var parStatut = await db.Commandes
             .GroupBy(c => c.Statut)
@@ -246,6 +276,14 @@ public sealed class AuthService(
             utilisateur.IsActive,
             roles.Order().ToArray());
     }
+
+    private async Task<bool> EstDernierAdminActifAsync(string utilisateurId)
+    {
+        var admins = await userManager.GetUsersInRoleAsync("Admin");
+        return admins.All(a => a.Id == utilisateurId || !a.IsActive);
+    }
+
+    private static string NormaliserEmail(string email) => email.Trim().ToLowerInvariant();
 
     private static string Hacher(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));

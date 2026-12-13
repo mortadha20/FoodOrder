@@ -17,35 +17,35 @@
                     <AuthorizeView>
                         <NotAuthorized>
                             <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Accueil</NavLink>
-                            <NavLink class="nav-link" href="restaurants">Restaurants</NavLink>
-                            <NavLink class="nav-link" href="menu">Menu</NavLink>
-                            <NavLink class="nav-link" href="@LoginUrl">Connexion</NavLink>
-                            <NavLink class="btn btn-brand btn-sm ms-lg-2" href="register">Inscription</NavLink>
+                            <NavLink class="nav-link" href="/restaurants">Restaurants</NavLink>
+                            <NavLink class="nav-link" href="/menu">Menu</NavLink>
+                            <a class="btn btn-outline-brand btn-sm ms-lg-2" href="@LoginUrl">Connexion</a>
+                            <NavLink class="btn btn-brand btn-sm ms-lg-2" href="/register">Inscription</NavLink>
                         </NotAuthorized>
                         <Authorized>
                             <AuthorizeView Roles="Client" Context="client">
                                 <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Accueil</NavLink>
-                                <NavLink class="nav-link" href="restaurants">Restaurants</NavLink>
-                                <NavLink class="nav-link" href="menu">Menu</NavLink>
-                                <NavLink class="nav-link" href="cart">Panier</NavLink>
-                                <NavLink class="nav-link" href="my-orders">Mes commandes</NavLink>
-                                <NavLink class="nav-link" href="profile">Profil</NavLink>
+                                <NavLink class="nav-link" href="/restaurants">Restaurants</NavLink>
+                                <NavLink class="nav-link" href="/menu">Menu</NavLink>
+                                <NavLink class="nav-link" href="/cart">Panier</NavLink>
+                                <NavLink class="nav-link" href="/my-orders">Mes commandes</NavLink>
+                                <NavLink class="nav-link" href="/profile">Profil</NavLink>
                             </AuthorizeView>
                             <AuthorizeView Roles="RestaurantManager" Context="manager">
-                                <NavLink class="nav-link" href="manager/dashboard">Tableau de bord</NavLink>
-                                <NavLink class="nav-link" href="manager/restaurants">Mon restaurant</NavLink>
-                                <NavLink class="nav-link" href="manager/products">Produits</NavLink>
-                                <NavLink class="nav-link" href="manager/orders">Commandes reçues</NavLink>
-                                <NavLink class="nav-link" href="manager/history">Historique</NavLink>
+                                <NavLink class="nav-link" href="/manager/dashboard">Tableau de bord</NavLink>
+                                <NavLink class="nav-link" href="/manager/restaurants">Mon restaurant</NavLink>
+                                <NavLink class="nav-link" href="/manager/products">Produits</NavLink>
+                                <NavLink class="nav-link" href="/manager/orders">Commandes reçues</NavLink>
+                                <NavLink class="nav-link" href="/manager/history">Historique</NavLink>
                             </AuthorizeView>
                             <AuthorizeView Roles="Admin" Context="admin">
-                                <NavLink class="nav-link" href="admin/dashboard">Administration</NavLink>
-                                <NavLink class="nav-link" href="admin/users">Utilisateurs</NavLink>
-                                <NavLink class="nav-link" href="admin/restaurants">Restaurants</NavLink>
-                                <NavLink class="nav-link" href="admin/categories">Catégories</NavLink>
-                                <NavLink class="nav-link" href="admin/products">Produits</NavLink>
-                                <NavLink class="nav-link" href="admin/orders">Commandes</NavLink>
-                                <NavLink class="nav-link" href="admin/statistics">Statistiques</NavLink>
+                                <NavLink class="nav-link" href="/admin/dashboard">Administration</NavLink>
+                                <NavLink class="nav-link" href="/admin/users">Utilisateurs</NavLink>
+                                <NavLink class="nav-link" href="/admin/restaurants">Restaurants</NavLink>
+                                <NavLink class="nav-link" href="/admin/categories">Catégories</NavLink>
+                                <NavLink class="nav-link" href="/admin/products">Produits</NavLink>
+                                <NavLink class="nav-link" href="/admin/orders">Commandes</NavLink>
+                                <NavLink class="nav-link" href="/admin/statistics">Statistiques</NavLink>
                             </AuthorizeView>
                             <button class="btn btn-outline-brand btn-sm ms-lg-2" @onclick="LogoutAsync">Déconnexion</button>
                         </Authorized>
@@ -60,13 +60,23 @@
     private bool menuOpen;
 
     private string LoginUrl =>
-        "login?returnUrl=" + Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri));
+        "/login?returnUrl=" + Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri));
 
     private async Task LogoutAsync()
     {
         if (AuthenticationStateProvider is JwtAuthenticationStateProvider jwt)
-            await jwt.LogoutAsync();
+        {
+            try
+            {
+                await jwt.LogoutAsync();
+            }
+            catch
+            {
+                // La déconnexion serveur est best-effort : on passe quand même en état anonyme.
+                await jwt.MarkUserAsLoggedOutAsync();
+            }
+        }
         menuOpen = false;
-        Navigation.NavigateTo("");
+        Navigation.NavigateTo("/");
     }
 }

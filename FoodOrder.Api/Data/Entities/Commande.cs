@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using FoodOrder.Shared;
 
@@ -14,6 +15,7 @@ public sealed class Commande
     public decimal MontantTotal { get; set; }
     public string AdresseLivraison { get; set; } = string.Empty;
     public string TelephoneLivraison { get; set; } = string.Empty;
+    [ConcurrencyCheck]
     public StatutCommande Statut { get; set; }
     public string? Notes { get; set; }
     public DateTime DateLivraisonEstimee { get; set; }

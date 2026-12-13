@@ -8,7 +8,7 @@
         <article class="order-row">
             <div class="order-row-head">
                 <div>
-                    <a class="fw-semibold" href="commande/@commande.Id">Commande #@commande.Id</a>
+                    <a class="fw-semibold" href="/commande/@commande.Id">Commande #@commande.Id</a>
                     <div class="small text-muted">@commande.DateCommande.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
                 </div>
                 <span class="status-badge status-@commande.Statut.ToString().ToLowerInvariant()">@commande.Statut</span>
@@ -23,7 +23,7 @@
                 <div><span class="text-muted small">Total</span><br /><strong>@Prix(commande.MontantTotal)</strong></div>
             </div>
             <div class="order-row-actions">
-                <a class="btn btn-sm btn-outline-brand" href="commande/@commande.Id">Détails</a>
+                <a class="btn btn-sm btn-outline-brand" href="/commande/@commande.Id">Détails</a>
                 @if (ShowActions && !commande.Statut.EstFinal())
                 {
                     var suivants = commande.Statut.Suivants().ToList();

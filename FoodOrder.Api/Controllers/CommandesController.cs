@@ -2,6 +2,7 @@ using FoodOrder.Api.Services;
 using FoodOrder.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.ComponentModel.DataAnnotations;
 
 namespace FoodOrder.Api.Controllers;
 
@@ -68,8 +69,8 @@ public class CommandesController : ControllerBase
         [FromQuery] int? restaurantId,
         [FromQuery] DateTime? dateFrom,
         [FromQuery] DateTime? dateTo,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20,
+        [FromQuery, Range(1, 100)] int page = 1,
+        [FromQuery, Range(1, 100)] int pageSize = 20,
         CancellationToken ct = default)
     {
         var query = new CommandeQueryDto(statut, restaurantId, dateFrom, dateTo, page, pageSize);

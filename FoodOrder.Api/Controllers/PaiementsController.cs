@@ -26,7 +26,7 @@ public class PaiementsController : ControllerBase
     public async Task<ActionResult<PaiementDto>> CreatePaiement([FromBody] PaiementCreateDto dto, CancellationToken ct)
     {
         var paiement = await _service.CreateAsync(dto, ct);
-        return Created($"/api/paiements/commande/{paiement.CommandeId}", paiement);
+        return Created($"/api/paiements/{paiement.CommandeId}", paiement);
     }
 
     [HttpGet("{commandeId:int}")]

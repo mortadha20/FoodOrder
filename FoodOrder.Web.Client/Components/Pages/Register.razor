@@ -48,7 +48,7 @@
                 @(envoi ? "Création…" : "Créer mon compte")
             </button>
         </EditForm>
-        <p class="text-center mt-4 mb-0 small">Déjà inscrit ? <a href="login">Se connecter</a></p>
+        <p class="text-center mt-4 mb-0 small">Déjà inscrit ? <a href="/login">Se connecter</a></p>
     </div>
 </section>
 
@@ -66,7 +66,7 @@
             var reponse = await Api.InscriptionAsync(modele);
             if (AuthenticationStateProvider is JwtAuthenticationStateProvider jwt)
                 await jwt.MarkUserAsAuthenticatedAsync(reponse);
-            Navigation.NavigateTo("");
+            Navigation.NavigateTo("/");
         }
         catch (ApiException ex)
         {

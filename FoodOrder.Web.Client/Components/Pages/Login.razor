@@ -36,7 +36,7 @@
             </button>
         </EditForm>
 
-        <p class="text-center mt-4 mb-0 small">Pas encore de compte ? <a href="register">Inscrivez-vous</a></p>
+        <p class="text-center mt-4 mb-0 small">Pas encore de compte ? <a href="/register">Inscrivez-vous</a></p>
     </div>
 </section>
 
@@ -47,6 +47,17 @@
 
     [SupplyParameterFromQuery]
     public string? ReturnUrl { get; set; }
+
+    /// <summary>N'accepte qu'un chemin local : évite les redirections ouvertes.</summary>
+    private static string? CibleLocale(string? returnUrl)
+    {
+        if (string.IsNullOrWhiteSpace(returnUrl))
+            return null;
+        var valeur = returnUrl.Trim();
+        return valeur.StartsWith('/') && !valeur.StartsWith("//") && !valeur.Contains("://", StringComparison.Ordinal)
+            ? valeur
+            : null;
+    }
 
     private async Task ConnecterAsync()
     {
@@ -59,15 +70,13 @@
                 await jwt.MarkUserAsAuthenticatedAsync(reponse);
 
             var role = reponse.Utilisateur.Roles.FirstOrDefault();
-            var cible = string.IsNullOrWhiteSpace(ReturnUrl)
-                ? role switch
-                {
-                    "Admin" => "admin/dashboard",
-                    "RestaurantManager" => "manager/dashboard",
-                    _ => ""
-                }
-                : ReturnUrl!.TrimStart('/');
-            Navigation.NavigateTo(cible);
+            var defaut = role switch
+            {
+                "Admin" => "/admin/dashboard",
+                "RestaurantManager" => "/manager/dashboard",
+                _ => "/"
+            };
+            Navigation.NavigateTo(CibleLocale(ReturnUrl) ?? defaut);
         }
         catch (ApiException ex)
         {

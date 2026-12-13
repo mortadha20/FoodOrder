@@ -3,7 +3,7 @@
 @using FoodOrder.Shared
 @using FoodOrder.Web.Client.Services
 @using Microsoft.AspNetCore.Components.Authorization
-@attribute [Authorize(Roles = "Client,RestaurantManager,Admin")]
+@attribute [Authorize(Roles = "Client")]
 @inject CartService Panier
 
 <PageTitle>Panier — FoodOrder</PageTitle>
@@ -26,7 +26,7 @@
         <div class="empty-state">
             <h2>Votre panier est vide</h2>
             <p>Parcourez nos restaurants et ajoutez vos plats préférés.</p>
-            <a class="btn btn-brand" href="restaurants">Découvrir les restaurants</a>
+            <a class="btn btn-brand" href="/restaurants">Découvrir les restaurants</a>
         </div>
     }
     else
@@ -42,7 +42,7 @@
                     <article class="cart-item">
                         <img src="@(string.IsNullOrWhiteSpace(item.Produit.ImageUrl) ? ImageFallback : item.Produit.ImageUrl)" alt="@item.Produit.Nom" />
                         <div class="cart-item-info">
-                            <a href="produit/@item.Produit.Id" class="fw-semibold">@item.Produit.Nom</a>
+                            <a href="/produit/@item.Produit.Id" class="fw-semibold">@item.Produit.Nom</a>
                             <div class="small text-muted">@item.Produit.CategorieLibelle</div>
                             <strong class="price-tag">@Prix(item.Produit.Prix)</strong>
                         </div>
@@ -60,7 +60,7 @@
                 <h2>Récapitulatif</h2>
                 <div class="summary-line"><span>Sous-total</span><strong>@Prix(Panier.Total)</strong></div>
                 <div class="summary-line summary-total"><span>Total</span><strong>@Prix(Panier.Total)</strong></div>
-                <a class="btn btn-brand w-100 mt-3" href="checkout">Passer commande</a>
+                <a class="btn btn-brand w-100 mt-3" href="/checkout">Passer commande</a>
                 <button class="btn btn-outline-danger w-100 mt-2" @onclick="ViderAsync">Vider le panier</button>
             </aside>
         </div>

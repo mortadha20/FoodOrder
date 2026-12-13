@@ -5,6 +5,9 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 
+builder.RootComponents.Add<FoodOrder.Web.Client.Components.Routes>("#app");
+builder.RootComponents.Add<HeadOutlet>("head::after");
+
 var apiBaseUrl = builder.Configuration["ApiBaseUrl"] ?? "http://localhost:5047/";
 
 builder.Services.AddAuthorizationCore();

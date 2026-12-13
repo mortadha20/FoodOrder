@@ -47,7 +47,7 @@
         <div class="restaurant-grid mt-4">
             @foreach (var restaurant in resultat.Items)
             {
-                <a class="restaurant-card" href="restaurant/@restaurant.Id">
+                <a class="restaurant-card" href="/restaurant/@restaurant.Id">
                     <img src="@(string.IsNullOrWhiteSpace(restaurant.ImageUrl) ? ImageFallback : restaurant.ImageUrl)" alt="@restaurant.Nom" loading="lazy" />
                     <div class="restaurant-card-body">
                         <div class="d-flex justify-content-between align-items-start gap-2">

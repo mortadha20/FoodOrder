@@ -35,10 +35,14 @@ public sealed class CartService(IJSRuntime js)
             throw new InvalidOperationException("Ce produit n'est pas disponible.");
         if (quantite <= 0)
             throw new InvalidOperationException("La quantité doit être positive.");
+        if (quantite > 20)
+            throw new InvalidOperationException("La quantité maximale par produit est 20.");
+
+        await EnsureLoadedAsync();
+
         if (RestaurantId is { } id && id != produit.RestaurantId)
             throw new InvalidOperationException("Votre panier contient déjà des produits d'un autre restaurant.");
 
-        await EnsureLoadedAsync();
         var existant = Items.FirstOrDefault(i => i.Produit.Id == produit.Id);
         if (existant is null)
             Items.Add(new CartItem(produit, quantite));

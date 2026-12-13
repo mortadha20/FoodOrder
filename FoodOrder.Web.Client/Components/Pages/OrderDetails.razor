@@ -13,13 +13,13 @@
 }
 else if (commande is null)
 {
-    <section class="section container"><div class="empty-state"><h2>Commande introuvable</h2><a class="btn btn-brand" href="my-orders">Mes commandes</a></div></section>
+    <section class="section container"><div class="empty-state"><h2>Commande introuvable</h2><a class="btn btn-brand" href="/my-orders">Mes commandes</a></div></section>
 }
 else
 {
     <header class="page-header">
         <div class="container">
-            <a class="btn btn-sm btn-outline-brand mb-3" href="my-orders">← Mes commandes</a>
+            <a class="btn btn-sm btn-outline-brand mb-3" href="/my-orders">← Mes commandes</a>
             <span class="eyebrow">Détail de commande</span>
             <h1>Commande #@commande.Id</h1>
             <p>Passée le @commande.DateCommande.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @commande.RestaurantNom</p>
@@ -76,6 +76,10 @@ else
                     @if (commande.Paiement is null)
                     {
                         <div class="alert alert-warning py-2">Aucun paiement enregistré.</div>
+                        @if (commande.Statut is StatutCommande.EnAttente or StatutCommande.Acceptee)
+                        {
+                            <a class="btn btn-brand w-100" href="/paiement/@commande.Id">Payer maintenant</a>
+                        }
                     }
                     else
                     {
